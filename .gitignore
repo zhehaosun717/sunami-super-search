@@ -1,0 +1,49 @@
+# Android / Gradle / IDE
+*.iml
+.gradle/
+.kotlin/
+.idea/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+local.properties
+.DS_Store
+Thumbs.db
+
+# Build outputs & signing credentials
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.keystore
+*.jks
+
+# Backup & workspace data files
+*.sp
+extracted/
+analysis/
+[jJ]adx*/
+[dD]ecompiled/
+benchmarks/
+verification/
+
+# Local editor / planning / harness metadata
+.agent/
+.agents/
+.[c]laude/
+.codex/
+.cursor/
+.gemini/
+.dsh/
+.orca/
+.planning/
+.mcp.json
+AGENTS.md
+[cC]LAUDE.md
+GEMINI.md
+HANDOFF.md
+task_plan.md
+findings.md
+progress.md

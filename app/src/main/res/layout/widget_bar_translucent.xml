@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root_margin"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:paddingLeft="4dp"
+    android:paddingRight="4dp">
+
+    <LinearLayout
+        android:id="@+id/widget_bar_container"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/bg_widget_translucent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="8dp"
+        android:paddingRight="8dp">
+
+        <ImageView
+            android:id="@+id/widget_engine_icon"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="7dp"
+            android:src="@drawable/ic_search_lens"
+            android:contentDescription="@string/app_name" />
+
+        <TextView
+            android:id="@+id/widget_hint_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingLeft="4dp"
+            android:paddingRight="4dp"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:textColor="#E6FFFFFF"
+            android:shadowColor="#40000000"
+            android:shadowDy="1"
+            android:shadowRadius="2"
+            android:textSize="15sp" />
+
+        <ImageView
+            android:id="@+id/widget_btn_screen"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="8dp"
+            android:src="@drawable/ic_screen_ocr"
+            android:visibility="gone"
+            android:contentDescription="@string/tile_screen_search_label" />
+
+        <ImageView
+            android:id="@+id/widget_btn_qr"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:padding="8dp"
+            android:src="@drawable/ic_qr_scan"
+            android:visibility="gone"
+            android:contentDescription="@string/qr_resolve_label" />
+    </LinearLayout>
+</FrameLayout>

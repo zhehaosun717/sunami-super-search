@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 484" width="1120" height="484" role="img" aria-label="Sunami Super Search local execution pipeline">
+  <defs>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#007B53"/>
+    </marker>
+    <style>
+      .head { font-family: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; font-weight: 700; letter-spacing: -0.02em; }
+      .body { font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; }
+      .mono { font-family: "DM Mono", "JetBrains Mono", Consolas, ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+    </style>
+  </defs>
+
+  <!-- Dose warm morning paper canvas -->
+  <rect x="0.5" y="0.5" width="1119" height="483" rx="14" fill="#FAF7F0" stroke="#CFDBD3" stroke-width="1"/>
+
+  <!-- Left-aligned header -->
+  <text x="40" y="46" class="head" font-size="22" fill="#11211D">Local deterministic execution pipeline</text>
+  <text x="40" y="70" class="body" font-size="14" fill="#566A64">Text routing runs in memory with zero cloud calls. Vision models load only when screen OCR or barcode scan starts.</text>
+
+  <line x1="40" y1="92" x2="1080" y2="92" stroke="#CFDBD3" stroke-width="1"/>
+
+  <!-- Stage 1: System entry points (single containment well, hairline dividers inside) -->
+  <g transform="translate(40, 114)">
+    <rect x="0" y="0" width="224" height="308" rx="12" fill="#EFF6F2" stroke="#CFDBD3" stroke-width="1"/>
+    <text x="20" y="32" class="head" font-size="15.5" fill="#11211D">System entry points</text>
+    <line x1="20" y1="48" x2="204" y2="48" stroke="#CFDBD3" stroke-width="1"/>
+
+    <text x="20" y="76" class="body" font-size="13.5" font-weight="600" fill="#11211D">5 home screen widgets</text>
+    <text x="20" y="96" class="body" font-size="12.5" fill="#566A64">Translucent, pill, card styles</text>
+    <line x1="20" y1="112" x2="204" y2="112" stroke="#CFDBD3" stroke-width="1"/>
+
+    <text x="20" y="140" class="body" font-size="13.5" font-weight="600" fill="#11211D">2 Quick Settings tiles</text>
+    <text x="20" y="160" class="body" font-size="12.5" fill="#566A64">Search overlay and Screen OCR</text>
+    <line x1="20" y1="176" x2="204" y2="176" stroke="#CFDBD3" stroke-width="1"/>
+
+    <text x="20" y="204" class="body" font-size="13.5" font-weight="600" fill="#11211D">Text selection menu</text>
+    <text x="20" y="224" class="mono" font-size="12" fill="#566A64">ACTION_PROCESS_TEXT</text>
+    <line x1="20" y1="240" x2="204" y2="240" stroke="#CFDBD3" stroke-width="1"/>
+
+    <text x="20" y="268" class="body" font-size="13.5" font-weight="600" fill="#11211D">System assistant</text>
+    <text x="20" y="288" class="mono" font-size="12" fill="#566A64">ACTION_ASSIST / CameraX</text>
+  </g>
+
+  <!-- Arrow Stage 1 -> Stage 2 -->
+  <line x1="264" y1="268" x2="306" y2="268" stroke="#007B53" stroke-width="1.8" marker-end="url(#arrowGreen)"/>
+
+  <!-- Stage 2: Resident overlay hub (single containment surface) -->
+  <g transform="translate(314, 152)">
+    <rect x="0" y="0" width="224" height="232" rx="12" fill="#DFEDE5" stroke="#007B53" stroke-width="1.4"/>
+    <text x="20" y="34" class="head" font-size="16" fill="#11211D">Resident overlay</text>
+    <text x="20" y="55" class="mono" font-size="13" font-weight="500" fill="#006142">5.5 ms hot wake</text>
+    <line x1="20" y1="72" x2="204" y2="72" stroke="#B7D5C6" stroke-width="1"/>
+
+    <text x="20" y="100" class="mono" font-size="12.5" fill="#11211D">SearchActivity (singleTask)</text>
+    <text x="20" y="128" class="mono" font-size="12.5" fill="#283935">moveTaskToBack(true)</text>
+    <text x="20" y="156" class="mono" font-size="12.5" fill="#283935">excludeFromRecents="true"</text>
+    <text x="20" y="184" class="body" font-size="13" fill="#283935">TrimMemory icon cache release</text>
+    <text x="20" y="210" class="mono" font-size="12.5" font-weight="500" fill="#006142">0.0% idle background CPU</text>
+  </g>
+
+  <!-- Branch arrows Stage 2 -> Stage 3A and 3B -->
+  <path d="M 538 232 C 566 232, 566 184, 592 184" fill="none" stroke="#007B53" stroke-width="1.8" marker-end="url(#arrowGreen)"/>
+  <path d="M 538 304 C 566 304, 566 352, 592 352" fill="none" stroke="#007B53" stroke-width="1.8" marker-end="url(#arrowGreen)"/>
+
+  <!-- Stage 3A: Deterministic text path (single well, hairline rows) -->
+  <g transform="translate(600, 114)">
+    <rect x="0" y="0" width="480" height="142" rx="12" fill="#EFF6F2" stroke="#CFDBD3" stroke-width="1"/>
+    <text x="20" y="30" class="head" font-size="15.5" fill="#11211D">Deterministic text path</text>
+    <text x="460" y="30" text-anchor="end" class="mono" font-size="12.5" fill="#006142">0.036 ms to 1.5 ms</text>
+    <line x1="20" y1="44" x2="460" y2="44" stroke="#CFDBD3" stroke-width="1"/>
+
+    <text x="20" y="68" class="body" font-size="13" fill="#11211D"><tspan class="mono" font-weight="500">{tag} {query}</tspan> and <tspan class="mono" font-weight="500">{query}-{filter}</tspan> deep links (bl, tb, ai, ご, ㅈ, ㄱ, б)</text>
+    <text x="20" y="95" class="body" font-size="13" fill="#11211D"><tspan class="mono" font-weight="500">LocalIntentRouter</tspan> fixed 40 dp slot (0.0% false hijack, CLS = 0.0)</text>
+    <text x="20" y="122" class="body" font-size="13" fill="#11211D"><tspan class="mono" font-weight="500">exp4j</tspan> math, Pinyin Frecency index, Hail and IceBox unfreeze launch</text>
+  </g>
+
+  <!-- Stage 3B: On-demand offline vision path (single well, hairline rows) -->
+  <g transform="translate(600, 280)">
+    <rect x="0" y="0" width="480" height="142" rx="12" fill="#EFF6F2" stroke="#CFDBD3" stroke-width="1"/>
+    <text x="20" y="30" class="head" font-size="15.5" fill="#11211D">On-demand vision path (MlKitLazyInit)</text>
+    <text x="460" y="30" text-anchor="end" class="mono" font-size="12.5" fill="#006142">68.0 ms capture</text>
+    <line x1="20" y1="44" x2="460" y2="44" stroke="#CFDBD3" stroke-width="1"/>
+
+    <text x="20" y="68" class="body" font-size="13" fill="#11211D">Zero-dialog single frame via <tspan class="mono" font-weight="500">AccessibilityService.takeScreenshot</tspan></text>
+    <text x="20" y="95" class="body" font-size="13" fill="#11211D">Offline CJK and Latin OCR plus CameraX barcode and QR decoding</text>
+    <text x="20" y="122" class="body" font-size="13" fill="#11211D"><tspan class="mono" font-weight="500">0.14 ms VisualTargetRanker</tspan> top-3 golden focus and ICU word chips</text>
+  </g>
+
+  <!-- Bottom privacy invariant note -->
+  <text x="40" y="456" class="body" font-size="13" fill="#566A64">
+    Privacy declaration: <tspan class="mono" fill="#283935">android:accessibilityEventTypes=""</tspan> and <tspan class="mono" fill="#283935">android:canRetrieveWindowContent="false"</tspan> (zero background event monitoring).
+  </text>
+</svg>
