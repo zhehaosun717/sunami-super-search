@@ -22,7 +22,14 @@ object VisualTargetRanker {
 
     const val STATUS_BAR_TOP_CUTOFF = 0.055
     const val GESTURE_BAR_BOTTOM_CUTOFF = 0.94
-    private const val BOTTOM_TAB_TOP_CUTOFF = 0.885
+    const val BOTTOM_TAB_TOP_CUTOFF = 0.885
+    const val TOP_TOOLBAR_BAND_CUTOFF = 0.115
+
+    const val SUPPRESS_STATUS_BAR = "顶栏状态区"
+    const val SUPPRESS_GESTURE_BAR = "底栏手势区"
+    const val SUPPRESS_BOTTOM_NAV = "底栏导航区"
+    const val SUPPRESS_UI_CHROME = "界面按钮/噪声"
+    const val SUPPRESS_SHORT_SYMBOL = "过短符号"
 
     data class PixelBounds(
         val left: Int,
@@ -84,6 +91,54 @@ object VisualTargetRanker {
         }
     }
 
+    /**
+     * Exact `ContentScale.Fit` + `Alignment.Center` coordinate projection for a non-occluded
+     * screenshot stage container, shared identically between `Canvas` rendering and `pointerInput`
+     * tap hit-testing.
+     */
+    data class StageFitTransform(
+        val scale: Float,
+        val drawnWidth: Float,
+        val drawnHeight: Float,
+        val offsetX: Float,
+        val offsetY: Float,
+    ) {
+        fun bitmapToStageX(bitmapX: Float): Float = offsetX + bitmapX * scale
+        fun bitmapToStageY(bitmapY: Float): Float = offsetY + bitmapY * scale
+
+        fun isInsideDrawnImage(stageX: Float, stageY: Float, slopPx: Float = 12f): Boolean {
+            return stageX >= offsetX - slopPx &&
+                stageX <= offsetX + drawnWidth + slopPx &&
+                stageY >= offsetY - slopPx &&
+                stageY <= offsetY + drawnHeight + slopPx
+        }
+
+        fun stageToBitmapX(stageX: Float): Int = ((stageX - offsetX) / scale).toInt()
+        fun stageToBitmapY(stageY: Float): Int = ((stageY - offsetY) / scale).toInt()
+    }
+
+    fun computeStageFitTransform(
+        stageWidthPx: Float,
+        stageHeightPx: Float,
+        bitmapWidthPx: Int,
+        bitmapHeightPx: Int,
+    ): StageFitTransform {
+        val safeStageW = stageWidthPx.coerceAtLeast(1f)
+        val safeStageH = stageHeightPx.coerceAtLeast(1f)
+        val imgW = bitmapWidthPx.coerceAtLeast(1).toFloat()
+        val imgH = bitmapHeightPx.coerceAtLeast(1).toFloat()
+        val scale = min(safeStageW / imgW, safeStageH / imgH)
+        val drawnW = imgW * scale
+        val drawnH = imgH * scale
+        return StageFitTransform(
+            scale = scale,
+            drawnWidth = drawnW,
+            drawnHeight = drawnH,
+            offsetX = (safeStageW - drawnW) * 0.5f,
+            offsetY = (safeStageH - drawnH) * 0.5f,
+        )
+    }
+
     data class InputOcrBox(
         val index: Int,
         val text: String,
@@ -122,18 +177,103 @@ object VisualTargetRanker {
         val matchedProvider: SearchProviderEntity?,
     )
 
+    data class BoxDiagnostic(
+        val boxIndex: Int,
+        val bounds: PixelBounds,
+        val normalizedBox: NormalizedBox,
+        val isSuppressed: Boolean,
+        val suppressionReason: String?,
+        val typographyScore: Double,
+        val spatialGaussianWeight: Double,
+        val semanticEntityBonus: Double,
+        val scriptBonus: Double,
+        val totalScore: Double,
+        val assignedRank: Int?,
+        val penaltyAdjustment: Double = 0.0,
+        val actionChipLabel: String? = null,
+    ) {
+        fun dominantDriversLabel(): String {
+            if (isSuppressed) return suppressionReason ?: SUPPRESS_UI_CHROME
+            val entityVal = if (semanticEntityBonus >= 1.0) semanticEntityBonus else 0.0
+            val scriptVal = scriptBonus
+            val gaussVal = spatialGaussianWeight
+            val typoVal = typographyScore
+
+            var firstLabel = ""
+            var firstVal = 0.22
+            var secondLabel = ""
+            var secondVal = 0.22
+
+            if (entityVal > firstVal) {
+                firstLabel = "实体"
+                firstVal = entityVal
+            }
+            if (scriptVal > firstVal) {
+                secondLabel = firstLabel
+                secondVal = firstVal
+                firstLabel = "语种"
+                firstVal = scriptVal
+            } else if (scriptVal > secondVal) {
+                secondLabel = "语种"
+                secondVal = scriptVal
+            }
+            if (gaussVal > firstVal) {
+                secondLabel = firstLabel
+                secondVal = firstVal
+                firstLabel = "高斯"
+                firstVal = gaussVal
+            } else if (gaussVal > secondVal) {
+                secondLabel = "高斯"
+                secondVal = gaussVal
+            }
+            if (typoVal > firstVal) {
+                secondLabel = firstLabel
+                secondVal = firstVal
+                firstLabel = "字号"
+                firstVal = typoVal
+            } else if (typoVal > secondVal) {
+                secondLabel = "字号"
+                secondVal = typoVal
+            }
+
+            return when {
+                firstLabel.isNotEmpty() && secondLabel.isNotEmpty() -> "$firstLabel+$secondLabel"
+                firstLabel.isNotEmpty() -> firstLabel
+                else -> "综合"
+            }
+        }
+    }
+
     data class RankResult(
         val targets: List<FocusTarget>,
         val survivingCandidateCount: Int,
         val totalInputCount: Int,
         val elapsedMicros: Long,
+        val diagnostics: List<BoxDiagnostic> = emptyList(),
+        val topToolbarBandSurvivorCount: Int = 0,
     )
 
     private data class SemanticSignal(
-        val bonus: Double,
+        val entityBonus: Double,
+        val scriptBonus: Double,
         val actionKind: FocusActionKind,
         val chipLabel: String,
         val payload: String,
+    ) {
+        val totalBonus: Double get() = entityBonus + scriptBonus
+    }
+
+    private class ScoredCandidate(
+        val inputPos: Int,
+        val box: InputOcrBox,
+        val normalizedBox: NormalizedBox,
+        val typographyScore: Double,
+        val spatialGaussianWeight: Double,
+        val semanticEntityBonus: Double,
+        val scriptBonus: Double,
+        val penaltyAdjustment: Double,
+        val totalScore: Double,
+        val signal: SemanticSignal,
     )
 
     private val exactUiChrome: Set<String> = setOf(
@@ -220,41 +360,53 @@ object VisualTargetRanker {
         "精选赞助内容|未经作者授权|请勿向他人泄露|点击重点词可直接|点击词条可查看|免费取消时段已截止|会员特惠|流量包|流量卡|新游公测"
     )
 
+    fun classifySuppressionReason(
+        text: String,
+        bounds: PixelBounds,
+        screenWidth: Int,
+        screenHeight: Int,
+    ): String? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return SUPPRESS_SHORT_SYMBOL
+        val h = screenHeight.coerceAtLeast(1).toDouble()
+        val normTop = bounds.top / h
+        val normBottom = bounds.bottom / h
+
+        // 1. System status bar & bottom gesture navigation bar
+        if (normTop < STATUS_BAR_TOP_CUTOFF) return SUPPRESS_STATUS_BAR
+        if (normBottom > GESTURE_BAR_BOTTOM_CUTOFF) return SUPPRESS_GESTURE_BAR
+
+        val stripped = trimmed.trim(*trimDecorChars)
+        if (stripped.isEmpty()) return SUPPRESS_SHORT_SYMBOL
+        val lower = stripped.lowercase()
+
+        // 2. Bottom navigation tab bar short labels
+        if (normTop > BOTTOM_TAB_TOP_CUTOFF && stripped.length <= 5) {
+            return SUPPRESS_BOTTOM_NAV
+        }
+
+        // 3. Single non-alphanumeric symbol
+        if (stripped.length == 1 && !stripped[0].isLetterOrDigit()) {
+            return SUPPRESS_SHORT_SYMBOL
+        }
+
+        // 4. Exact UI chrome vocabulary & pure telemetry/timestamps/counters
+        if (lower in exactUiChrome) return SUPPRESS_UI_CHROME
+        if (purePercentOrSpeedRegex.matches(stripped)) return SUPPRESS_UI_CHROME
+        if (clockOrDateNoiseRegex.matches(stripped)) return SUPPRESS_UI_CHROME
+        if (engagementCounterRegex.matches(stripped)) return SUPPRESS_UI_CHROME
+        if (inputPlaceholderOrDanmakuRegex.matches(stripped)) return SUPPRESS_UI_CHROME
+
+        return null
+    }
+
     fun isChromeOrEdgeNoise(
         text: String,
         bounds: PixelBounds,
         screenWidth: Int,
         screenHeight: Int,
     ): Boolean {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty()) return true
-        val h = screenHeight.coerceAtLeast(1).toDouble()
-        val normTop = bounds.top / h
-        val normBottom = bounds.bottom / h
-
-        // 1. System status bar & bottom gesture navigation bar
-        if (normTop < STATUS_BAR_TOP_CUTOFF || normBottom > GESTURE_BAR_BOTTOM_CUTOFF) {
-            return true
-        }
-
-        val stripped = trimmed.trim(*trimDecorChars)
-        if (stripped.isEmpty()) return true
-        val lower = stripped.lowercase()
-
-        // 2. Bottom navigation tab bar short labels
-        if (normTop > BOTTOM_TAB_TOP_CUTOFF && stripped.length <= 5) {
-            return true
-        }
-
-        // 3. Exact UI chrome vocabulary & pure telemetry/timestamps/counters
-        if (lower in exactUiChrome) return true
-        if (stripped.length == 1 && !stripped[0].isLetterOrDigit()) return true
-        if (purePercentOrSpeedRegex.matches(stripped)) return true
-        if (clockOrDateNoiseRegex.matches(stripped)) return true
-        if (engagementCounterRegex.matches(stripped)) return true
-        if (inputPlaceholderOrDanmakuRegex.matches(stripped)) return true
-
-        return false
+        return classifySuppressionReason(text, bounds, screenWidth, screenHeight) != null
     }
 
     fun rank(
@@ -266,54 +418,89 @@ object VisualTargetRanker {
         maxTargets: Int = 3,
     ): RankResult {
         val t0 = System.nanoTime()
-        if (boxes.isEmpty() || maxTargets <= 0) {
+        val totalCount = boxes.size
+        if (totalCount == 0 || maxTargets <= 0) {
             return RankResult(
                 targets = emptyList(),
                 survivingCandidateCount = 0,
-                totalInputCount = boxes.size,
+                totalInputCount = totalCount,
                 elapsedMicros = (System.nanoTime() - t0) / 1_000L,
+                diagnostics = emptyList(),
+                topToolbarBandSurvivorCount = 0,
             )
         }
 
         val safeW = screenWidth.coerceAtLeast(1)
         val safeH = screenHeight.coerceAtLeast(1)
+        val safeWD = safeW.toDouble()
+        val safeHD = safeH.toDouble()
 
-        val candidates = ArrayList<InputOcrBox>(boxes.size)
-        for (box in boxes) {
-            if (!isChromeOrEdgeNoise(box.text, box.bounds, safeW, safeH)) {
-                candidates.add(box)
+        val suppressionReasons = arrayOfNulls<String>(totalCount)
+        val survivorPositions = IntArray(totalCount)
+        val allHeights = IntArray(totalCount)
+        var survivorCount = 0
+        var topBandSurvivors = 0
+
+        for (i in 0 until totalCount) {
+            val box = boxes[i]
+            allHeights[i] = box.bounds.height.coerceAtLeast(1)
+            val reason = classifySuppressionReason(box.text, box.bounds, safeW, safeH)
+            suppressionReasons[i] = reason
+            if (reason == null) {
+                survivorPositions[survivorCount++] = i
+                if (box.bounds.top / safeHD < TOP_TOOLBAR_BAND_CUTOFF) {
+                    topBandSurvivors++
+                }
             }
         }
 
-        if (candidates.isEmpty()) {
+        if (survivorCount == 0) {
+            val suppressedDiagnostics = ArrayList<BoxDiagnostic>(totalCount)
+            for (i in 0 until totalCount) {
+                val box = boxes[i]
+                suppressedDiagnostics.add(
+                    BoxDiagnostic(
+                        boxIndex = box.index,
+                        bounds = box.bounds,
+                        normalizedBox = box.bounds.toNormalized(safeW, safeH),
+                        isSuppressed = true,
+                        suppressionReason = suppressionReasons[i],
+                        typographyScore = 0.0,
+                        spatialGaussianWeight = 0.0,
+                        semanticEntityBonus = 0.0,
+                        scriptBonus = 0.0,
+                        totalScore = 0.0,
+                        assignedRank = null,
+                    )
+                )
+            }
             return RankResult(
                 targets = emptyList(),
                 survivingCandidateCount = 0,
-                totalInputCount = boxes.size,
+                totalInputCount = totalCount,
                 elapsedMicros = (System.nanoTime() - t0) / 1_000L,
+                diagnostics = suppressedDiagnostics,
+                topToolbarBandSurvivorCount = 0,
             )
         }
 
         // Compute screen median OCR box height for scale-invariant relative font salience
-        val allHeights = IntArray(boxes.size) { idx -> boxes[idx].bounds.height.coerceAtLeast(1) }
         allHeights.sort()
-        val medianHeight = allHeights[allHeights.size / 2].toDouble().coerceAtLeast(18.0)
+        val medianHeight = allHeights[totalCount / 2].toDouble().coerceAtLeast(18.0)
 
-        data class ScoredCandidate(
-            val box: InputOcrBox,
-            val score: Double,
-            val signal: SemanticSignal,
-        )
+        val scored = ArrayList<ScoredCandidate>(survivorCount)
+        val scoredByInputPos = arrayOfNulls<ScoredCandidate>(totalCount)
 
-        val scored = ArrayList<ScoredCandidate>(candidates.size)
-        for (cand in candidates) {
+        for (sIdx in 0 until survivorCount) {
+            val inputPos = survivorPositions[sIdx]
+            val cand = boxes[inputPos]
             val txt = cand.text.trim()
             val relHeight = (cand.bounds.height.toDouble() / medianHeight).coerceIn(0.45, 2.75)
-            val relWidth = (cand.bounds.width.toDouble() / safeW.toDouble()).coerceIn(0.06, 0.92)
+            val relWidth = (cand.bounds.width.toDouble() / safeWD).coerceIn(0.06, 0.92)
             val fontSalience = (relHeight - 0.72).coerceAtLeast(0.0) * 2.15 + relWidth * 0.32
 
-            val cx = cand.bounds.centerX / safeW.toDouble()
-            val cy = cand.bounds.centerY / safeH.toDouble()
+            val cx = cand.bounds.centerX / safeWD
+            val cy = cand.bounds.centerY / safeHD
             val dy = (cy - 0.41) / 0.24
             val dx = (cx - 0.50) / 0.40
             val centerSalience = 1.65 * exp(-0.5 * (dy * dy + 0.30 * dx * dx))
@@ -328,18 +515,33 @@ object VisualTargetRanker {
             } else {
                 0.0
             }
+            val penaltyAdj = bandPenalty + boilerplatePenalty
 
             val signal = analyzeSemanticAndScript(txt, relHeight)
-            val totalScore = fontSalience + centerSalience + signal.bonus + bandPenalty + boilerplatePenalty
-            scored.add(ScoredCandidate(box = cand, score = totalScore, signal = signal))
+            val totalScore = fontSalience + centerSalience + signal.totalBonus + bandPenalty + boilerplatePenalty
+            val sc = ScoredCandidate(
+                inputPos = inputPos,
+                box = cand,
+                normalizedBox = cand.bounds.toNormalized(safeW, safeH),
+                typographyScore = fontSalience,
+                spatialGaussianWeight = centerSalience,
+                semanticEntityBonus = signal.entityBonus,
+                scriptBonus = signal.scriptBonus,
+                penaltyAdjustment = penaltyAdj,
+                totalScore = totalScore,
+                signal = signal,
+            )
+            scored.add(sc)
+            scoredByInputPos[inputPos] = sc
         }
 
-        scored.sortByDescending { it.score }
+        scored.sortByDescending { it.totalScore }
 
+        val assignedRanks = IntArray(totalCount)
         val topTargets = ArrayList<FocusTarget>(min(maxTargets, scored.size))
         for (sc in scored) {
             if (topTargets.size >= maxTargets) break
-            // Avoid near-duplicate payloads in Top-3chips
+            // Avoid near-duplicate payloads in Top-3 chips
             if (topTargets.any { it.actionPayload.equals(sc.signal.payload, ignoreCase = true) }) {
                 continue
             }
@@ -348,15 +550,17 @@ object VisualTargetRanker {
                 providers = providers,
                 defaultProviderId = defaultProviderId,
             )
+            val assignedRank = topTargets.size + 1
+            assignedRanks[sc.inputPos] = assignedRank
             topTargets.add(
                 FocusTarget(
-                    rank = topTargets.size + 1,
+                    rank = assignedRank,
                     boxIndex = sc.box.index,
                     rawText = sc.box.text.trim(),
                     actionPayload = sc.signal.payload,
                     bounds = sc.box.bounds,
-                    normalizedBox = sc.box.bounds.toNormalized(safeW, safeH),
-                    score = sc.score,
+                    normalizedBox = sc.normalizedBox,
+                    score = sc.totalScore,
                     actionKind = sc.signal.actionKind,
                     actionChipLabel = sc.signal.chipLabel,
                     matchedProvider = provider,
@@ -364,12 +568,57 @@ object VisualTargetRanker {
             )
         }
 
+        val diagnostics = ArrayList<BoxDiagnostic>(totalCount)
+        for (i in 0 until totalCount) {
+            val reason = suppressionReasons[i]
+            if (reason != null) {
+                val box = boxes[i]
+                diagnostics.add(
+                    BoxDiagnostic(
+                        boxIndex = box.index,
+                        bounds = box.bounds,
+                        normalizedBox = box.bounds.toNormalized(safeW, safeH),
+                        isSuppressed = true,
+                        suppressionReason = reason,
+                        typographyScore = 0.0,
+                        spatialGaussianWeight = 0.0,
+                        semanticEntityBonus = 0.0,
+                        scriptBonus = 0.0,
+                        totalScore = 0.0,
+                        assignedRank = null,
+                    )
+                )
+            } else {
+                val sc = scoredByInputPos[i]!!
+                val r = assignedRanks[i]
+                diagnostics.add(
+                    BoxDiagnostic(
+                        boxIndex = sc.box.index,
+                        bounds = sc.box.bounds,
+                        normalizedBox = sc.normalizedBox,
+                        isSuppressed = false,
+                        suppressionReason = null,
+                        typographyScore = sc.typographyScore,
+                        spatialGaussianWeight = sc.spatialGaussianWeight,
+                        semanticEntityBonus = sc.semanticEntityBonus,
+                        scriptBonus = sc.scriptBonus,
+                        totalScore = sc.totalScore,
+                        assignedRank = if (r > 0) r else null,
+                        penaltyAdjustment = sc.penaltyAdjustment,
+                        actionChipLabel = sc.signal.chipLabel,
+                    )
+                )
+            }
+        }
+
         val elapsedMicros = (System.nanoTime() - t0) / 1_000L
         return RankResult(
             targets = topTargets,
-            survivingCandidateCount = candidates.size,
-            totalInputCount = boxes.size,
+            survivingCandidateCount = survivorCount,
+            totalInputCount = totalCount,
             elapsedMicros = elapsedMicros,
+            diagnostics = diagnostics,
+            topToolbarBandSurvivorCount = topBandSurvivors,
         )
     }
 
@@ -509,12 +758,12 @@ object VisualTargetRanker {
         if (hasDigit) {
             if (text.contains("取件") || text.contains("提货") || text.contains("取餐")) {
                 pickupKeywordCodeRegex.find(text)?.groupValues?.getOrNull(1)?.let { code ->
-                    return SemanticSignal(3.85, FocusActionKind.COPY, "复制取件码", code)
+                    return SemanticSignal(3.85, 0.0, FocusActionKind.COPY, "复制取件码", code)
                 }
             }
             if (text.contains('-') && (text.contains("取件") || text.contains("驿站") || text.contains("快递柜"))) {
                 pickupCodeHyphenRegex.find(text)?.groupValues?.getOrNull(1)?.let { code ->
-                    return SemanticSignal(3.85, FocusActionKind.COPY, "复制取件码", code)
+                    return SemanticSignal(3.85, 0.0, FocusActionKind.COPY, "复制取件码", code)
                 }
             }
         }
@@ -523,12 +772,12 @@ object VisualTargetRanker {
         if (hasDigit) {
             if (hasAsciiUpper) {
                 expressWaybillRegex.find(text)?.groupValues?.getOrNull(1)?.let { waybill ->
-                    return SemanticSignal(3.55, FocusActionKind.COPY, "复制单号", waybill)
+                    return SemanticSignal(3.55, 0.0, FocusActionKind.COPY, "复制单号", waybill)
                 }
             }
             if (hanCount >= 2 && text.length >= 14) {
                 numericWaybillWithCourierRegex.find(text)?.groupValues?.getOrNull(1)?.let { waybill ->
-                    return SemanticSignal(3.40, FocusActionKind.COPY, "复制单号", waybill)
+                    return SemanticSignal(3.40, 0.0, FocusActionKind.COPY, "复制单号", waybill)
                 }
             }
         }
@@ -536,7 +785,7 @@ object VisualTargetRanker {
         // 3. Bilibili BV code or creator video title
         if (hasDigit && hasAsciiUpper && text.contains("BV1") && bilibiliBvRegex.containsMatchIn(text)) {
             val cleanQuery = text.replace('【', ' ').replace('】', ' ').replace(whitespaceCollapseRegex, " ").trim()
-            return SemanticSignal(3.60, FocusActionKind.BILIBILI, "B站搜索", cleanQuery)
+            return SemanticSignal(3.60, 0.0, FocusActionKind.BILIBILI, "B站搜索", cleanQuery)
         }
 
         // 4. Runtime exception / HTTP error dialog headline
@@ -545,10 +794,10 @@ object VisualTargetRanker {
                     text.contains("HTTP ") || text.contains("Errno")) &&
                 exceptionOrHttpErrorRegex.containsMatchIn(text)
             ) {
-                return SemanticSignal(3.60, FocusActionKind.WEB_SEARCH, "网页排错", text)
+                return SemanticSignal(3.60, 0.0, FocusActionKind.WEB_SEARCH, "网页排错", text)
             }
             if (text.startsWith("at ") && hasDot && stackFramePrefixRegex.matches(text)) {
-                return SemanticSignal(1.15, FocusActionKind.WEB_SEARCH, "搜堆栈帧", text)
+                return SemanticSignal(1.15, 0.0, FocusActionKind.WEB_SEARCH, "搜堆栈帧", text)
             }
         }
 
@@ -557,14 +806,14 @@ object VisualTargetRanker {
             val hasModelOrProduct = (hasAsciiAlpha && modelTokenRegex.containsMatchIn(text)) || text.length >= 10
             if (hasModelOrProduct) {
                 val cleanProduct = text.replace(priceStripTailRegex, "").trim().ifEmpty { text }
-                return SemanticSignal(3.50, FocusActionKind.TAOBAO, "淘宝比价", cleanProduct)
+                return SemanticSignal(3.50, 0.0, FocusActionKind.TAOBAO, "淘宝比价", cleanProduct)
             }
         }
 
         // 6. Flight number itinerary
         if (hasDigit && hasAsciiUpper) {
             flightNumberRegex.find(text)?.groupValues?.getOrNull(1)?.let { flightNo ->
-                return SemanticSignal(3.45, FocusActionKind.WEB_SEARCH, "查航班动态", flightNo)
+                return SemanticSignal(3.45, 0.0, FocusActionKind.WEB_SEARCH, "查航班动态", flightNo)
             }
         }
 
@@ -574,14 +823,14 @@ object VisualTargetRanker {
             (text.contains('路') || text.contains('街') || text.contains('道') || text.contains('巷'))
         ) {
             cnStreetAddressRegex.find(text)?.groupValues?.getOrNull(1)?.let { addr ->
-                return SemanticSignal(3.55, FocusActionKind.COPY, "复制地址", addr)
+                return SemanticSignal(3.55, 0.0, FocusActionKind.COPY, "复制地址", addr)
             }
         }
 
         // 8. LAN/Server IPv4:port or URLs
         if (hasDot && hasDigit) {
             ipv4PortRegex.find(text)?.groupValues?.getOrNull(1)?.let { ipPort ->
-                return SemanticSignal(3.55, FocusActionKind.COPY, "复制地址", ipPort)
+                return SemanticSignal(3.55, 0.0, FocusActionKind.COPY, "复制地址", ipPort)
             }
         }
         if (hasDot || text.contains("://")) {
@@ -589,47 +838,47 @@ object VisualTargetRanker {
             detectedEntities.firstOrNull {
                 it.kind == WordSegmenter.EntityKind.URL || it.kind == WordSegmenter.EntityKind.DEEP_LINK
             }?.let { urlEnt ->
-                return SemanticSignal(2.35, FocusActionKind.COPY, "复制链接", urlEnt.text)
+                return SemanticSignal(2.35, 0.0, FocusActionKind.COPY, "复制链接", urlEnt.text)
             }
         }
 
         // 9. PNR or booking confirmation number
         if (hasAsciiUpper && text.contains("PNR")) {
             pnrCodeRegex.find(text)?.groupValues?.getOrNull(1)?.let { pnr ->
-                return SemanticSignal(2.40, FocusActionKind.COPY, "复制确认号", pnr)
+                return SemanticSignal(2.40, 0.0, FocusActionKind.COPY, "复制确认号", pnr)
             }
         }
         if (hasDigit && (text.contains("单号") || text.contains("确认号"))) {
             orderConfirmRegex.find(text)?.groupValues?.getOrNull(1)?.let { orderId ->
-                return SemanticSignal(2.30, FocusActionKind.COPY, "复制单号", orderId)
+                return SemanticSignal(2.30, 0.0, FocusActionKind.COPY, "复制单号", orderId)
             }
         }
 
         // 10. Multilingual script profiling (counts already computed in single pass above!)
         if (kanaCount >= 2) {
-            return SemanticSignal(3.40, FocusActionKind.JP_DICT, "查日语词典", text)
+            return SemanticSignal(0.0, 3.40, FocusActionKind.JP_DICT, "查日语词典", text)
         }
         if (hangulCount >= 2) {
-            return SemanticSignal(3.40, FocusActionKind.KR_DICT, "查韩语词典", text)
+            return SemanticSignal(0.0, 3.40, FocusActionKind.KR_DICT, "查韩语词典", text)
         }
         if (cyrillicCount >= 3) {
-            return SemanticSignal(3.40, FocusActionKind.RU_DICT, "查俄语词典", text)
+            return SemanticSignal(0.0, 3.40, FocusActionKind.RU_DICT, "查俄语词典", text)
         }
 
         if (hanCount == 0 && hasAsciiAlpha) {
             if (singleEnglishWordRegex.matches(text)) {
                 val isAllCapsShort = text.length <= 5 && text.all { !it.isLowerCase() }
                 if (!isAllCapsShort && (relHeight >= 1.15 || text.length >= 6)) {
-                    return SemanticSignal(3.50, FocusActionKind.EN_DICT, "查英语词典", text)
+                    return SemanticSignal(0.0, 3.50, FocusActionKind.EN_DICT, "查英语词典", text)
                 }
             }
             if (latinCount >= 10) {
-                return SemanticSignal(2.05, FocusActionKind.EN_DICT, "查英语释义", text)
+                return SemanticSignal(0.0, 2.05, FocusActionKind.EN_DICT, "查英语释义", text)
             }
         }
 
         // Default general text block
         val genericBonus = if (text.length in 6..38) 0.45 else 0.15
-        return SemanticSignal(genericBonus, FocusActionKind.WEB_SEARCH, "搜索文本", text)
+        return SemanticSignal(genericBonus, 0.0, FocusActionKind.WEB_SEARCH, "搜索文本", text)
     }
 }

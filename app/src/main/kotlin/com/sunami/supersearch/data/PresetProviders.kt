@@ -1,8 +1,13 @@
 package com.sunami.supersearch.data
 
 import com.sunami.supersearch.model.SearchProviderEntity
+import java.util.Locale
 
 object PresetProviders {
+
+    fun regionalRecommendedPack(locale: Locale = Locale.getDefault()): RegionalSeedPack {
+        return RegionalPresets.resolveForLocale(locale)
+    }
 
     /**
      * Built-in web search engines and common app DeepLink schemes (`bilibili://`, `taobao://`, `qsb://`).

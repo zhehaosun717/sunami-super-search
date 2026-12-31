@@ -76,6 +76,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.sunami.supersearch.SuperSearchApp
+import com.sunami.supersearch.i18n.LocalAppStrings
+import com.sunami.supersearch.i18n.withConfiguredAppLocale
 import com.sunami.supersearch.ui.screensearch.ScreenSearchActivity
 import com.sunami.supersearch.ui.search.SearchActivity
 import com.sunami.supersearch.ui.theme.AppIcons
@@ -143,6 +145,7 @@ private fun QrScanScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs by SuperSearchApp.repo.preferences.collectAsState()
+    val strings = LocalAppStrings.current
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -246,10 +249,10 @@ private fun QrScanScreen(
                     tint = Color.White,
                     modifier = Modifier.size(56.dp)
                 )
-                Text("需要相机权限才能实时扫码，也可以直接从相册选图识别。", color = Color.White)
+                Text(strings.qrCameraPermissionPrompt, color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onClick = { permLauncher.launch(Manifest.permission.CAMERA) }) {
-                        Text("授予相机权限")
+                        Text(strings.qrGrantCameraButton)
                     }
                     FilledTonalButton(
                         onClick = {
@@ -258,7 +261,7 @@ private fun QrScanScreen(
                             )
                         }
                     ) {
-                        Text("从相册选图")
+                        Text(strings.qrPickFromAlbumButton)
                     }
                 }
             }
@@ -274,10 +277,10 @@ private fun QrScanScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilledTonalIconButton(onClick = onClose) {
-                Icon(AppIcons.Close, contentDescription = "关闭")
+                Icon(AppIcons.Close, contentDescription = strings.actionClose)
             }
             Text(
-                text = "扫码与识图",
+                text = strings.qrScreenTitle,
                 style = MaterialTheme.typography.titleMedium,
                 color = Color.White
             )
@@ -306,7 +309,7 @@ private fun QrScanScreen(
                     contentDescription = null
                 )
                 Spacer(Modifier.size(6.dp))
-                Text(if (torchEnabled) "关灯" else "闪光灯")
+                Text(if (torchEnabled) strings.qrTorchOff else strings.qrTorchOn)
             }
 
             FilledTonalButton(
@@ -318,7 +321,7 @@ private fun QrScanScreen(
             ) {
                 Icon(AppIcons.PhotoLibrary, contentDescription = null)
                 Spacer(Modifier.size(6.dp))
-                Text("选择图片")
+                Text(strings.qrSelectImageButton)
             }
         }
     }
@@ -332,9 +335,9 @@ private fun QrScanScreen(
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("图片中未检出二维码", style = MaterialTheme.typography.titleMedium)
+                Text(strings.qrNoBarcodeSheetTitle, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "可以直接用本地离线 OCR 提取这张图片上的文字并分词搜索。",
+                    strings.qrNoBarcodeSheetBody,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -352,10 +355,10 @@ private fun QrScanScreen(
                     ) {
                         Icon(AppIcons.DocumentScanner, contentDescription = null)
                         Spacer(Modifier.size(6.dp))
-                        Text("离线 OCR 取词")
+                        Text(strings.qrRunOfflineOcrButton)
                     }
                     OutlinedButton(onClick = { noQrInImageUri = null }) {
-                        Text("继续扫码")
+                        Text(strings.qrContinueScanningButton)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -380,7 +383,7 @@ private fun QrScanScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (detectedUrl != null) "识别到链接" else "识别结果",
+                        text = if (detectedUrl != null) strings.qrDetectedLinkTitle else strings.qrDetectedResultTitle,
                         style = MaterialTheme.typography.titleMedium
                     )
                     if (lastInspectedUri != null) {
@@ -389,7 +392,7 @@ private fun QrScanScreen(
                             decodedValue = null
                             if (uri != null) onOpenInOcr(uri)
                         }) {
-                            Icon(AppIcons.DocumentScanner, contentDescription = "转到 OCR 取词")
+                            Icon(AppIcons.DocumentScanner, contentDescription = strings.cdSwitchToOcr)
                         }
                     }
                 }
@@ -424,7 +427,7 @@ private fun QrScanScreen(
                         ) {
                             Icon(AppIcons.OpenInBrowser, contentDescription = null)
                             Spacer(Modifier.size(6.dp))
-                            Text("打开链接")
+                            Text(strings.qrOpenLinkButton)
                         }
                     } else {
                         Button(
@@ -433,7 +436,7 @@ private fun QrScanScreen(
                         ) {
                             Icon(AppIcons.Search, contentDescription = null)
                             Spacer(Modifier.size(6.dp))
-                            Text("去搜索")
+                            Text(strings.qrGoSearchButton)
                         }
                     }
 
@@ -441,17 +444,17 @@ private fun QrScanScreen(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("qr", text))
-                            Toast.makeText(context, "已复制到剪切板", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context.withConfiguredAppLocale(), strings.copiedPlainToast, Toast.LENGTH_SHORT).show()
                         }
                     ) {
                         Icon(AppIcons.ContentCopy, contentDescription = null)
                         Spacer(Modifier.size(6.dp))
-                        Text("复制")
+                        Text(strings.actionCopy)
                     }
 
                     if (detectedUrl != null) {
                         OutlinedButton(onClick = { onOpenInSearch(text) }) {
-                            Text("搜索")
+                            Text(strings.actionSearch)
                         }
                     }
                 }

@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Sunami Super Search</string>
+    <string name="app_short_name">SSS</string>
+    <string name="process_text_label">SSS</string>
+    <string name="qr_resolve_label">Scan QR / Extract Text</string>
+    <string name="tile_search_label">SSS</string>
+    <string name="tile_screen_search_label">Screen Search</string>
+    <string name="widget_translucent_label">Search Bar · Translucent</string>
+    <string name="widget_round_light_label">Search Bar · Round Light</string>
+    <string name="widget_round_dark_label">Search Bar · Round Dark</string>
+    <string name="widget_classic_label">Search Bar · Classic Card</string>
+    <string name="widget_pixel_label">Search Bar · Pixel Pill</string>
+    <string name="restore_sp_label">Import .sp Search Backup</string>
+    <string name="accessibility_screen_search_label">SSS · Zero-Popup Screen OCR</string>
+    <string name="accessibility_screen_search_summary">Captures a single frame only when you tap Screen Search; zero background event listening or window tree reading.</string>
+    <string name="accessibility_screen_search_desc">Skips the 3-step system screen capture confirmation dialog each time you trigger Screen Search. This service subscribes to zero accessibility events (accessibilityEventTypes is empty) and disables window content inspection (canRetrieveWindowContent is false), consuming zero background CPU or battery and capturing a single frame on demand for offline OCR word splitting.</string>
+</resources>

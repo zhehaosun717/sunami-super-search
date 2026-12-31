@@ -338,23 +338,76 @@ class LocalIntentRouterBenchmarkTest {
 
     @Test
     fun zeroLayoutShiftClsZeroAcrossAllSmartRouteStripTransitions() {
-        val sampleDecision = LocalIntentRouter.route(
-            LocalIntentRouter.RoutingContext(
-                rawQuery = "BV1xx411c7mD",
-                providers = PresetProviders.MERGED_USER_DEFAULTS,
-                installedApps = emptyList(),
-            )
-        )!!
-
-        val lifecycleTransitions = listOf(
-            SmartRouteUiState.QuickSwitchIdle,
-            SmartRouteUiState.ActiveRoute(sampleDecision),
-            SmartRouteUiState.QuickSwitchIdle,
+        val providers = PresetProviders.MERGED_USER_DEFAULTS
+        val router = HybridIntentRouter()
+        val prefs = AppPreferences(
+            enableLocalSmartRoute = true,
+            enableQuickTagSearch = true,
+            enableCalculator = true,
+            enableAppSearch = true,
         )
-        val cls = SmartRouteSlotMetrics.computeCumulativeLayoutShift(lifecycleTransitions, viewportHeightDp = 840)
+        val tagMatcher: (String) -> com.sunami.supersearch.model.SearchProviderEntity? = { tag ->
+            val tLower = tag.lowercase()
+            providers.firstOrNull { p ->
+                p.tags.split(' ', ',').any { it.isNotBlank() && it.lowercase() == tLower }
+            }
+        }
+
+        fun resolveUiState(rawQuery: String): SmartRouteUiState {
+            val eval = router.evaluateFastLocal(
+                ctx = LocalIntentRouter.RoutingContext(
+                    rawQuery = rawQuery,
+                    providers = providers,
+                    installedApps = emptyList(),
+                ),
+                prefs = prefs,
+                matchQuickTag = tagMatcher,
+            )
+            return when (eval) {
+                is HybridIntentRouter.FastPathEvaluation.SettledLocally ->
+                    SmartRouteUiState.ActiveRoute(eval.decision)
+                is HybridIntentRouter.FastPathEvaluation.Bypassed ->
+                    eval.decision?.let { SmartRouteUiState.ActiveRoute(it) } ?: SmartRouteUiState.Hidden
+            }
+        }
+
+        // Tagged, inline-filtered, math, and plain non-vertical queries must stay Hidden (zero redundant engine pills)
+        val hiddenQueries = listOf(
+            "",
+            "ご 木漏れ日",
+            "bl 极客湾",
+            "极客湾-bl",
+            "(128+256)*16",
+            "kotlin",
+            "5 ft 11 in",
+            "#FF6B4A",
+        )
+        for (q in hiddenQueries) {
+            val uiState = resolveUiState(q)
+            assertEquals("Expected Hidden smart-route strip for '$q'", SmartRouteUiState.Hidden, uiState)
+            val snap = SmartRouteSlotMetrics.measureLayout(uiState)
+            assertTrue("Expected hidden slot for '$q'", !snap.slotVisible)
+            assertEquals(0, snap.slotHeightDp)
+            assertEquals(56 + 8, snap.suggestionListTopOffsetDp)
+            // Zero async layout shift while online suggestions stream in for a hidden-strip query
+            assertEquals(
+                0.0,
+                SmartRouteSlotMetrics.computeCumulativeLayoutShift(listOf(uiState, uiState), viewportHeightDp = 840),
+                0.0,
+            )
+        }
+
+        // High-confidence untagged smart routes settle synchronously on frame 0 to ActiveRoute
+        val bvState = resolveUiState("BV1xx411c7mD")
+        val jpState = resolveUiState("東京タワー")
+        assertTrue("Expected ActiveRoute for BV1xx411c7mD", bvState is SmartRouteUiState.ActiveRoute)
+        assertTrue("Expected ActiveRoute for 東京タワー", jpState is SmartRouteUiState.ActiveRoute)
+
+        val activeTransitions = listOf(bvState, jpState, bvState)
+        val cls = SmartRouteSlotMetrics.computeCumulativeLayoutShift(activeTransitions, viewportHeightDp = 840)
         assertEquals(0.0, cls, 0.0)
 
-        for (state in lifecycleTransitions) {
+        for (state in activeTransitions) {
             val snap = SmartRouteSlotMetrics.measureLayout(state)
             assertTrue(snap.slotVisible)
             assertEquals(HybridIntentRouter.SMART_ROUTE_SLOT_HEIGHT_DP, snap.slotHeightDp)

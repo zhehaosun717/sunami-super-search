@@ -10,6 +10,7 @@
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="com.catchingnow.icebox.STATE" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -35,13 +36,15 @@
         android:name=".SuperSearchApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SuperSearch"
-        tools:targetApi="s">
+        tools:targetApi="36">
 
         <!-- Main Instant Floating Search Overlay -->
         <activity

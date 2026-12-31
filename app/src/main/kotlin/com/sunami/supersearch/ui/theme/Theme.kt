@@ -8,8 +8,12 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.sunami.supersearch.SuperSearchApp
+import com.sunami.supersearch.i18n.ProvideAppStrings
 
 private val DarkColorScheme = darkColorScheme(
     primary = CoralRedDark,
@@ -41,8 +45,19 @@ private val LightColorScheme = lightColorScheme(
 fun SuperSearchTheme(
     darkThemeMode: Int = 0, // 0 = Follow System, 1 = Light, 2 = Dark
     dynamicColor: Boolean = true,
+    appLanguageTag: String? = null,
     content: @Composable () -> Unit,
 ) {
+    val repo = SuperSearchApp.repoOrNull
+    val effectiveLanguageTag = if (appLanguageTag != null) {
+        appLanguageTag
+    } else if (repo != null) {
+        val prefs by repo.preferences.collectAsState()
+        prefs.appLanguageTag
+    } else {
+        ""
+    }
+
     val systemDark = isSystemInDarkTheme()
     val useDark = when (darkThemeMode) {
         1 -> false
@@ -58,9 +73,11 @@ fun SuperSearchTheme(
         else -> LightColorScheme
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content,
-    )
+    ProvideAppStrings(appLanguageTag = effectiveLanguageTag) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content,
+        )
+    }
 }

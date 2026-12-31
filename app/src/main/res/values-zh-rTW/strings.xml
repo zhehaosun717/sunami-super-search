@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Sunami Super Search</string>
+    <string name="app_short_name">SSS</string>
+    <string name="process_text_label">SSS</string>
+    <string name="qr_resolve_label">辨識條碼 / 取詞</string>
+    <string name="tile_search_label">SSS</string>
+    <string name="tile_screen_search_label">螢幕搜尋</string>
+    <string name="widget_translucent_label">搜尋列 · 半透明</string>
+    <string name="widget_round_light_label">搜尋列 · 圓角淺色</string>
+    <string name="widget_round_dark_label">搜尋列 · 圓角深色</string>
+    <string name="widget_classic_label">搜尋列 · 經典卡片</string>
+    <string name="widget_pixel_label">搜尋列 · Pixel 膠囊</string>
+    <string name="restore_sp_label">匯入 .sp 搜尋備份</string>
+    <string name="accessibility_screen_search_label">SSS · 零彈窗螢幕取詞</string>
+    <string name="accessibility_screen_search_summary">僅在點擊「螢幕搜尋」時單次截圖，背景零事件監聽、不讀取介面節點</string>
+    <string name="accessibility_screen_search_desc">用於省去每次螢幕搜尋時的系統三步彈窗確認。本服務不訂閱任何無障礙事件（accessibilityEventTypes 為空），並關閉介面節點讀取權限（canRetrieveWindowContent 為 false），日常背景零 CPU 與電量消耗，僅在主動觸發「螢幕搜尋」瞬間擷取單幀畫面供本地離線 OCR 分詞使用。</string>
+</resources>

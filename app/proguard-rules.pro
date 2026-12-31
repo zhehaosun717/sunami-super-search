@@ -31,13 +31,16 @@
     <fields>;
 }
 
-# --- pinyin4j (loads /pinyindb/*.txt via ResourceHelper.class.getResourceAsStream) ---
--keep class net.sourceforge.pinyin4j.PinyinHelper { *; }
+# --- pinyin4j (loads /pinyindb/*.txt via ResourceHelper.class.getResourceAsStream; shake unused Gwoyeu/Sparta XML classes) ---
+-keep class net.sourceforge.pinyin4j.PinyinHelper {
+    public static java.lang.String[] toHanyuPinyinStringArray(char, net.sourceforge.pinyin4j.format.HanyuPinyinOutputFormat);
+}
 -keep class net.sourceforge.pinyin4j.ResourceHelper { *; }
 -keep class net.sourceforge.pinyin4j.ChineseToPinyinResource* { *; }
 -keep class net.sourceforge.pinyin4j.multipinyin.** { *; }
 -keep class net.sourceforge.pinyin4j.format.** { *; }
 -dontwarn net.sourceforge.pinyin4j.**
+-dontwarn com.hp.hpl.sparta.**
 
 # --- exp4j (mathematical expression evaluator) ---
 -keep,allowshrinking,allowoptimization class net.objecthunter.exp4j.** { *; }

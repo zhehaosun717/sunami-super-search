@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Sunami Super Search</string>
+    <string name="app_short_name">SSS</string>
+    <string name="process_text_label">SSS</string>
+    <string name="qr_resolve_label">QR 스캔 / 텍스트 추출</string>
+    <string name="tile_search_label">SSS</string>
+    <string name="tile_screen_search_label">화면 검색</string>
+    <string name="widget_translucent_label">검색창 · 반투명</string>
+    <string name="widget_round_light_label">검색창 · 둥근 라이트</string>
+    <string name="widget_round_dark_label">검색창 · 둥근 다크</string>
+    <string name="widget_classic_label">검색창 · 클래식 카드</string>
+    <string name="widget_pixel_label">검색창 · Pixel 캡슐</string>
+    <string name="restore_sp_label">.sp 검색 백업 가져오기</string>
+    <string name="accessibility_screen_search_label">SSS · 무팝업 화면 텍스트 인식</string>
+    <string name="accessibility_screen_search_summary">화면 검색을 누를 때만 1장 캡처하며 백그라운드 이벤트 감시나 화면 노드 읽기를 하지 않습니다</string>
+    <string name="accessibility_screen_search_desc">화면 검색을 실행할 때마다 나타나는 시스템 3단계 캡처 확인 창을 생략합니다. 이 서비스는 어떠한 접근성 이벤트도 구독하지 않으며(accessibilityEventTypes 비어 있음) 화면 콘텐츠 읽기 권한도 꺼져 있어(canRetrieveWindowContent false) 평상시 CPU와 배터리를 전혀 소모하지 않고, 사용자가 화면 검색을 실행한 순간에만 로컬 오프라인 OCR용 단일 프레임을 캡처합니다.</string>
+</resources>

@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sunami.supersearch.SuperSearchApp
 import com.sunami.supersearch.data.MemoryTrimPolicy
+import com.sunami.supersearch.data.RegionalPresets
+import com.sunami.supersearch.i18n.AppLanguage
+import com.sunami.supersearch.i18n.AppLocaleManager
 import com.sunami.supersearch.model.AppPreferences
 import com.sunami.supersearch.model.InstalledAppEntry
 import com.sunami.supersearch.model.IntentRouteDecision
@@ -15,7 +18,9 @@ import com.sunami.supersearch.model.SearchSuggestion
 import com.sunami.supersearch.router.HybridIntentRouter
 import com.sunami.supersearch.router.LocalIntentRouter
 import com.sunami.supersearch.router.SmartRouteUiState
+import com.sunami.supersearch.util.InlineFactVisualizer
 import com.sunami.supersearch.util.LauncherHelper
+import com.sunami.supersearch.util.LazyWordPronouncer
 import com.sunami.supersearch.util.MathEvaluator
 import com.sunami.supersearch.util.OnlineSuggestClient
 import kotlinx.coroutines.Job
@@ -78,12 +83,29 @@ class SearchViewModel : ViewModel() {
     private val _clipboardSmartRoute = MutableStateFlow<IntentRouteDecision?>(null)
     val clipboardSmartRoute: StateFlow<IntentRouteDecision?> = _clipboardSmartRoute.asStateFlow()
 
+    val inlineFactVisual: StateFlow<InlineFactVisualizer.InlineFactVisual?> = combine(
+        _query,
+        _noSuggestionMode,
+        repo.preferences.map { it.appLanguageTag }.distinctUntilChanged(),
+    ) { rawQuery, noSug, langTag ->
+        if (noSug || rawQuery.isBlank()) {
+            null
+        } else {
+            val lang = AppLocaleManager.resolveEffectiveLanguage(SuperSearchApp.instanceOrNull, langTag)
+            InlineFactVisualizer.detect(rawQuery, language = lang)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null,
+    )
+
     private var onlineJob: Job? = null
 
     init {
         viewModelScope.launch {
             repo.preferences
-                .map { it.enableLocalSmartRoute }
+                .map { it.enableLocalSmartRoute to it.appLanguageTag }
                 .distinctUntilChanged()
                 .collect {
                     evaluateLocalSmartRouting(_query.value)
@@ -127,7 +149,7 @@ class SearchViewModel : ViewModel() {
 
         val trimmed = local.rawQuery.trim()
 
-        // 2. Suffix inline engine switcher: `{keyword}-{filter}` or `{keyword}—{filter}`
+        // 2. Suffix inline engine switcher: `{keyword}-{filter}`
         val dashMatch = findInlineEngineSplit(trimmed)
         if (dashMatch != null) {
             val (kw, filter) = dashMatch
@@ -282,6 +304,7 @@ class SearchViewModel : ViewModel() {
     fun onOverlayHidden(clearQueryIfConfigured: Boolean) {
         onlineJob?.cancel()
         onlineJob = null
+        LazyWordPronouncer.stopIfActive()
         _onlineTranslation.value = null
         _onlineNetSuggestions.value = emptyList()
         _expandAllHistory.value = false
@@ -298,6 +321,13 @@ class SearchViewModel : ViewModel() {
         }
     }
 
+    private fun resolveActiveLanguage(prefs: AppPreferences = repo.preferences.value): AppLanguage {
+        return AppLocaleManager.resolveEffectiveLanguage(
+            context = SuperSearchApp.instanceOrNull,
+            appLanguageTag = prefs.appLanguageTag,
+        )
+    }
+
     private fun evaluateLocalSmartRouting(rawQuery: String) {
         val prefs = repo.preferences.value
         if (_noSuggestionMode.value || !prefs.enableLocalSmartRoute || rawQuery.isBlank()) {
@@ -311,6 +341,7 @@ class SearchViewModel : ViewModel() {
             providers = repo.providers.value,
             installedApps = repo.installedApps.value,
             appUsageStats = repo.appUsageStats.value,
+            language = resolveActiveLanguage(prefs),
         )
 
         when (
@@ -327,7 +358,7 @@ class SearchViewModel : ViewModel() {
                 _smartRouteState.value = if (fastEval.decision != null) {
                     SmartRouteUiState.ActiveRoute(fastEval.decision)
                 } else {
-                    SmartRouteUiState.QuickSwitchIdle
+                    SmartRouteUiState.Hidden
                 }
             }
         }
@@ -350,6 +381,7 @@ class SearchViewModel : ViewModel() {
             providers = repo.providers.value,
             installedApps = repo.installedApps.value,
             appUsageStats = repo.appUsageStats.value,
+            language = resolveActiveLanguage(prefs),
         )
         _clipboardSmartRoute.value = LocalIntentRouter.route(clipCtx)
     }
@@ -383,17 +415,33 @@ class SearchViewModel : ViewModel() {
                 }
             }
         }
+        val activeLanguage = resolveActiveLanguage(prefs)
+        val activeRegion = RegionalPresets.forLanguage(activeLanguage)
         val isPureMath = prefs.enableCalculator && MathEvaluator.evaluateOrNull(trimmed) != null
+        val isInstantVisualFact = InlineFactVisualizer.detect(trimmed, language = activeLanguage) != null
 
         onlineJob = viewModelScope.launch {
             delay(140L) // Crisp debounce while typing
-            val transDeferred = if (prefs.enableRealtimeTranslation && !isPureMath) {
-                async { OnlineSuggestClient.fetchTranslationIfTriggered(effectiveOnlineQuery) }
+            val transDeferred = if (prefs.enableRealtimeTranslation && !isPureMath && !isInstantVisualFact) {
+                async {
+                    OnlineSuggestClient.fetchTranslationIfTriggered(
+                        rawQuery = effectiveOnlineQuery,
+                        language = activeLanguage,
+                    )
+                }
             } else {
                 null
             }
             val netDeferred = if (prefs.enableNetSuggest && !isPureMath) {
-                async { OnlineSuggestClient.fetchAutocomplete(effectiveOnlineQuery, effectiveEngine, limit = 5) }
+                async {
+                    OnlineSuggestClient.fetchAutocomplete(
+                        query = effectiveOnlineQuery,
+                        activeProvider = effectiveEngine,
+                        limit = 5,
+                        language = activeLanguage,
+                        region = activeRegion,
+                    )
+                }
             } else {
                 null
             }
@@ -430,12 +478,22 @@ class SearchViewModel : ViewModel() {
         repo.recordHistory(text)
     }
 
+    fun resolveLiveInlineSyntax(rawText: String): LiveInlineSyntaxMatch? {
+        val prefs = repo.preferences.value
+        return InlineTagPillParser.detect(
+            rawText = rawText,
+            enableQuickTagSearch = prefs.enableQuickTagSearch,
+            matchQuickTag = repo::matchProviderByQuickTag,
+            filterProviders = repo::filterProvidersByNameOrTag,
+        )
+    }
+
     private fun findInlineEngineSplit(trimmed: String): Pair<String, String>? {
-        val emIdx = trimmed.indexOf('—')
+        val emIdx = trimmed.indexOf('\u2014')
         if (emIdx > 0) {
             val kw = trimmed.substring(0, emIdx).trim()
-            val rest = trimmed.substring(emIdx).trimStart('—', '-').trim()
-            if (kw.isNotEmpty() && !rest.contains('—')) return kw to rest
+            val rest = trimmed.substring(emIdx).trimStart('\u2014', '-').trim()
+            if (kw.isNotEmpty() && !rest.contains('\u2014')) return kw to rest
         }
         val hyIdx = trimmed.lastIndexOf('-')
         if (hyIdx > 0) {

@@ -21,9 +21,11 @@
 
         <ImageView
             android:id="@+id/widget_engine_icon"
-            android:layout_width="30dp"
-            android:layout_height="30dp"
-            android:padding="3dp"
+            android:layout_width="36dp"
+            android:layout_height="38dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="6dp"
             android:src="@drawable/ic_engine_google"
             android:contentDescription="@string/app_name" />
 

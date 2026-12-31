@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Sunami Super Search</string>
+    <string name="app_short_name">SSS</string>
+    <string name="process_text_label">SSS</string>
+    <string name="qr_resolve_label">QR読取 / 文字抽出</string>
+    <string name="tile_search_label">SSS</string>
+    <string name="tile_screen_search_label">画面検索</string>
+    <string name="widget_translucent_label">検索バー · 半透明</string>
+    <string name="widget_round_light_label">検索バー · 丸角ライト</string>
+    <string name="widget_round_dark_label">検索バー · 丸角ダーク</string>
+    <string name="widget_classic_label">検索バー · クラシック</string>
+    <string name="widget_pixel_label">検索バー · Pixel ピル</string>
+    <string name="restore_sp_label">.sp 検索バックアップを読込</string>
+    <string name="accessibility_screen_search_label">SSS · ポップアップなし画面読取</string>
+    <string name="accessibility_screen_search_summary">「画面検索」実行時のみ1枚キャプチャし、常駐監視や画面ツリー読取は一切行いません</string>
+    <string name="accessibility_screen_search_desc">画面検索のたびに表示されるシステムの3段階確認ダイアログを省略します。本サービスはユーザー補助イベントを一切購読せず（accessibilityEventTypes は空）、画面ノードの読取権限も無効（canRetrieveWindowContent は false）であり、バックグラウンドでのCPU・電池消費はゼロです。「画面検索」を起動した瞬間のみ1フレームをローカルOCR用に取得します。</string>
+</resources>

@@ -2,16 +2,16 @@
     <string name="app_name">Sunami Super Search</string>
     <string name="app_short_name">SSS</string>
     <string name="process_text_label">SSS</string>
-    <string name="qr_resolve_label">识别二维码 / 取词</string>
+    <string name="qr_resolve_label">Scan QR / Extract Text</string>
     <string name="tile_search_label">SSS</string>
-    <string name="tile_screen_search_label">屏幕搜索</string>
-    <string name="widget_translucent_label">搜索条 · 半透明</string>
-    <string name="widget_round_light_label">搜索条 · 圆角浅色</string>
-    <string name="widget_round_dark_label">搜索条 · 圆角深色</string>
-    <string name="widget_classic_label">搜索条 · 经典卡片</string>
-    <string name="widget_pixel_label">搜索条 · Pixel 胶囊</string>
-    <string name="restore_sp_label">导入 .sp 搜索备份</string>
-    <string name="accessibility_screen_search_label">SSS · 零弹窗屏幕取词</string>
-    <string name="accessibility_screen_search_summary">仅在点击「屏幕搜索」时单次截屏，后台零事件监听、不读取界面节点</string>
-    <string name="accessibility_screen_search_desc">用于消除每次屏幕搜索时的系统三步弹窗确认。本服务不订阅任何无障碍事件（accessibilityEventTypes 为空），且关闭了界面节点读取权限（canRetrieveWindowContent 为 false），日常后台零 CPU 与电量开销，仅在你主动触发「屏幕搜索」的瞬间截取单帧画面供本地离线 OCR 分词使用。</string>
+    <string name="tile_screen_search_label">Screen Search</string>
+    <string name="widget_translucent_label">Search Bar · Translucent</string>
+    <string name="widget_round_light_label">Search Bar · Round Light</string>
+    <string name="widget_round_dark_label">Search Bar · Round Dark</string>
+    <string name="widget_classic_label">Search Bar · Classic Card</string>
+    <string name="widget_pixel_label">Search Bar · Pixel Pill</string>
+    <string name="restore_sp_label">Import .sp Search Backup</string>
+    <string name="accessibility_screen_search_label">SSS · Zero-Popup Screen OCR</string>
+    <string name="accessibility_screen_search_summary">Captures a single frame only when you tap Screen Search; zero background event listening or window tree reading.</string>
+    <string name="accessibility_screen_search_desc">Skips the 3-step system screen capture confirmation dialog each time you trigger Screen Search. This service subscribes to zero accessibility events (accessibilityEventTypes is empty) and disables window content inspection (canRetrieveWindowContent is false), consuming zero background CPU or battery and capturing a single frame on demand for offline OCR word splitting.</string>
 </resources>

@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.Log
 import android.util.LruCache
+import com.sunami.supersearch.i18n.AppLocaleManager
 import com.sunami.supersearch.model.AppPreferences
 import com.sunami.supersearch.model.AppUsageStat
 import com.sunami.supersearch.model.HistoryItem
@@ -52,11 +53,11 @@ class SuperSearchRepository(private val appContext: Context) {
         }
     }
 
-    private val _preferences = MutableStateFlow(loadPreferences())
-    val preferences: StateFlow<AppPreferences> = _preferences.asStateFlow()
+    private val _preferences: MutableStateFlow<AppPreferences>
+    val preferences: StateFlow<AppPreferences>
 
-    private val _providers = MutableStateFlow(loadProviders())
-    val providers: StateFlow<List<SearchProviderEntity>> = _providers.asStateFlow()
+    private val _providers: MutableStateFlow<List<SearchProviderEntity>>
+    val providers: StateFlow<List<SearchProviderEntity>>
 
     private val _pins = MutableStateFlow(loadPins())
     val pins: StateFlow<List<PinItem>> = _pins.asStateFlow()
@@ -79,31 +80,62 @@ class SuperSearchRepository(private val appContext: Context) {
     private var lastSyncedLocaleTag: String = ""
 
     init {
+        val initialStore = RegionalPresets.resolveInitialStoreState(
+            rawProvidersJson = prefsStore.getString(KEY_PROVIDERS, null),
+            rawPrefsJson = prefsStore.getString(KEY_PREFS, null),
+            locale = AppLocaleManager.getTrueDeviceLocale(appContext),
+            json = json,
+        )
+        if (initialStore.shouldPersistProviders || initialStore.shouldPersistPreferences) {
+            val editor = prefsStore.edit()
+            if (initialStore.shouldPersistProviders) {
+                editor.putString(KEY_PROVIDERS, json.encodeToString(initialStore.providers))
+            }
+            if (initialStore.shouldPersistPreferences) {
+                editor.putString(KEY_PREFS, json.encodeToString(initialStore.preferences))
+            }
+            editor.apply()
+        }
+        _preferences = MutableStateFlow(initialStore.preferences)
+        preferences = _preferences.asStateFlow()
+        _providers = MutableStateFlow(initialStore.providers)
+        providers = _providers.asStateFlow()
+
         bootInstalledAppsAsync()
     }
 
-    private fun loadPreferences(): AppPreferences {
-        val raw = prefsStore.getString(KEY_PREFS, null) ?: return AppPreferences()
-        return runCatching { json.decodeFromString<AppPreferences>(raw) }.getOrDefault(AppPreferences())
-    }
-
     fun updatePreferences(transform: (AppPreferences) -> AppPreferences) {
-        val updated = transform(_preferences.value)
+        val prev = _preferences.value
+        val updated = transform(prev)
         _preferences.value = updated
-        prefsStore.edit().putString(KEY_PREFS, json.encodeToString(updated)).apply()
+        val editor = prefsStore.edit().putString(KEY_PREFS, json.encodeToString(updated))
+        if (updated.appLanguageTag != prev.appLanguageTag) {
+            val syncedTag = AppLocaleManager.syncToSystemLocaleManager(appContext, updated.appLanguageTag)
+            editor.putString(KEY_LAST_SYNCED_OS_LOCALE, syncedTag)
+        }
+        editor.apply()
         WidgetUpdater.updateAllWidgets(appContext)
     }
 
-    private fun loadProviders(): List<SearchProviderEntity> {
-        val raw = prefsStore.getString(KEY_PROVIDERS, null)
-        if (raw.isNullOrBlank()) {
-            val defaults = PresetProviders.MERGED_USER_DEFAULTS
-            saveProvidersInternal(defaults)
-            return defaults
+    fun reconcileSystemLocaleIfNeeded() {
+        val currentPrefTag = _preferences.value.appLanguageTag
+        val lastSyncedOsTag = prefsStore.getString(KEY_LAST_SYNCED_OS_LOCALE, null)
+        val (updatedPrefTag, newSyncedOsTag) = AppLocaleManager.reconcileWithSystemLocaleManager(
+            context = appContext,
+            currentPrefTag = currentPrefTag,
+            lastSyncedOsTag = lastSyncedOsTag,
+        )
+        if (updatedPrefTag != null && updatedPrefTag != currentPrefTag) {
+            val updated = _preferences.value.copy(appLanguageTag = updatedPrefTag)
+            _preferences.value = updated
+            prefsStore.edit()
+                .putString(KEY_PREFS, json.encodeToString(updated))
+                .putString(KEY_LAST_SYNCED_OS_LOCALE, newSyncedOsTag)
+                .apply()
+            WidgetUpdater.updateAllWidgets(appContext)
+        } else if (newSyncedOsTag != lastSyncedOsTag) {
+            prefsStore.edit().putString(KEY_LAST_SYNCED_OS_LOCALE, newSyncedOsTag).apply()
         }
-        return runCatching {
-            json.decodeFromString<List<SearchProviderEntity>>(raw).ifEmpty { PresetProviders.MERGED_USER_DEFAULTS }
-        }.getOrDefault(PresetProviders.MERGED_USER_DEFAULTS)
     }
 
     private fun saveProvidersInternal(list: List<SearchProviderEntity>) {
@@ -125,12 +157,33 @@ class SuperSearchRepository(private val appContext: Context) {
         val list = _providers.value.ifEmpty { PresetProviders.MERGED_USER_DEFAULTS }
         val transId = _preferences.value.translationProviderId
         return list.firstOrNull { it.id == transId }
-            ?: list.firstOrNull { it.name.contains("词霸") || it.name.contains("Collins") || it.type == SearchProviderEntity.TYPE_GOOGLE }
+            ?: list.firstOrNull {
+                it.name.contains("词霸") ||
+                    it.name.contains("Collins", ignoreCase = true) ||
+                    it.name.contains("Cambridge", ignoreCase = true) ||
+                    it.name.contains("Weblio", ignoreCase = true) ||
+                    it.name.contains("어학사전") ||
+                    it.name.contains("辞書") ||
+                    it.name.contains("詞典") ||
+                    it.name.contains("词典") ||
+                    it.url.contains("dict.naver.com", ignoreCase = true) ||
+                    it.type == SearchProviderEntity.TYPE_GOOGLE
+            }
             ?: getActiveProvider()
     }
 
     fun setDefaultProvider(id: Long) {
-        updatePreferences { it.copy(defaultProviderId = id) }
+        val picked = _providers.value.firstOrNull { it.id == id }
+        val pickedIsGoogle = picked != null && (
+            picked.type == SearchProviderEntity.TYPE_GOOGLE ||
+                picked.name.equals("Google", ignoreCase = true)
+            )
+        updatePreferences { prefs ->
+            prefs.copy(
+                defaultProviderId = id,
+                googleFirst = if (prefs.googleFirst && !pickedIsGoogle) false else prefs.googleFirst,
+            )
+        }
     }
 
     fun upsertProvider(entity: SearchProviderEntity, setAsTranslationProvider: Boolean = false) {
@@ -674,5 +727,6 @@ class SuperSearchRepository(private val appContext: Context) {
         private const val KEY_PINS = "pins_v1"
         private const val KEY_HISTORY = "history_v1"
         private const val KEY_APP_USAGE = "app_usage_v1"
+        private const val KEY_LAST_SYNCED_OS_LOCALE = "last_synced_os_locale_v1"
     }
 }

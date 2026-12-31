@@ -1,6 +1,9 @@
 package com.sunami.supersearch.router
 
 import com.sunami.supersearch.data.AppIndexEngine
+import com.sunami.supersearch.i18n.AppLanguage
+import com.sunami.supersearch.i18n.AppLocaleManager
+import com.sunami.supersearch.i18n.AppStrings
 import com.sunami.supersearch.model.AppUsageStat
 import com.sunami.supersearch.model.InstalledAppEntry
 import com.sunami.supersearch.model.IntentCategory
@@ -36,6 +39,7 @@ object LocalIntentRouter {
         val installedApps: List<InstalledAppEntry>,
         val appUsageStats: Map<String, AppUsageStat> = emptyMap(),
         val nowEpochMs: Long = System.currentTimeMillis(),
+        val language: AppLanguage = AppLanguage.ZH_CN,
     )
 
     private data class ScriptProfile(
@@ -77,7 +81,7 @@ object LocalIntentRouter {
     )
 
     private val dictMetaSuffixRegex = Regex(
-        "\\s+(?:过去式|过去分词|て形|ます形|假名|读音|发音|怎么读|什么意思|中文意思|意思|释义|词义|中文|翻译|变格|变位)$"
+        "\\s+(?:过去式|过去分词|て形|ます形|假名|读音|发音|怎么读|什么意思|中文意思|意思|释义|釋義|词义|詞義|中文|翻译|翻譯|变格|变位|意味|とは|読み方|発音|翻訳|뜻|의미|발음|번역)$"
     )
     private val cnToJpRegex = Regex("^([\\u4e00-\\u9fffA-Za-z]{1,12})\\s+(?:日语怎么说|日语怎么读|日语翻译|用日语怎么说|日语)$")
     private val cnToKrRegex = Regex("^([\\u4e00-\\u9fffA-Za-z]{1,12})\\s+(?:韩语怎么说|韩语怎么读|韩语翻译|用韩语怎么说|韩语)$")
@@ -198,6 +202,7 @@ object LocalIntentRouter {
         val trimmed = ctx.rawQuery.trim()
         if (trimmed.isEmpty()) return null
 
+        val strings = AppLocaleManager.stringsFor(ctx.language)
         val lower = trimmed.lowercase(Locale.ROOT)
         val profile = profileScripts(trimmed)
 
@@ -205,25 +210,25 @@ object LocalIntentRouter {
         val hasOpenQuestionVeto = openQuestionOrPolicyVetoes.any { lower.contains(it) }
 
         // Stage 1: Instant Unit & Reference Currency Conversion (`fact:conversion`)
-        matchConversionFact(trimmed, t0)?.let { return it }
+        matchConversionFact(trimmed, strings, t0)?.let { return it }
 
         // Stage 2: Structured Entity & Messy Clipboard Extraction (BV ID, Waybill, Coupon, Embedded URL)
-        matchStructuredOrMessyClipboard(trimmed, lower, profile, ctx.providers, t0)?.let { return it }
+        matchStructuredOrMessyClipboard(trimmed, lower, profile, ctx.providers, strings, t0)?.let { return it }
 
         // Stage 3: Multilingual Script & Lexical Dictionary Routing (JP / KR / RU / EN)
-        matchMultilingualDictionary(trimmed, lower, profile, hasTroubleshootingVeto, hasOpenQuestionVeto, ctx.providers, t0)
+        matchMultilingualDictionary(trimmed, lower, profile, hasTroubleshootingVeto, hasOpenQuestionVeto, ctx.providers, strings, t0)
             ?.let { return it }
 
         // Stage 4: Frecency-Weighted Installed & Frozen App Alias Launch
         if (!hasTroubleshootingVeto && !hasOpenQuestionVeto) {
-            matchInstalledOrFrozenApp(trimmed, lower, ctx.installedApps, ctx.appUsageStats, ctx.nowEpochMs, t0)
+            matchInstalledOrFrozenApp(trimmed, lower, ctx.installedApps, ctx.appUsageStats, ctx.nowEpochMs, strings, t0)
                 ?.let { return it }
         }
 
         // Stage 5: Two-Factor Tagless Bilibili Video & Product Shopping Routing
         if (!hasTroubleshootingVeto && !hasOpenQuestionVeto) {
-            matchBilibiliVideoIntent(trimmed, lower, ctx.providers, t0)?.let { return it }
-            matchProductShoppingIntent(trimmed, lower, ctx.providers, t0)?.let { return it }
+            matchBilibiliVideoIntent(trimmed, lower, ctx.providers, strings, t0)?.let { return it }
+            matchProductShoppingIntent(trimmed, lower, ctx.providers, strings, t0)?.let { return it }
         }
 
         return null
@@ -339,7 +344,7 @@ object LocalIntentRouter {
         reg(UnitSpec("KB", UnitDimension.DATA_BYTES, 1000.0), "kb")
     }
 
-    private fun matchConversionFact(trimmed: String, startNs: Long): IntentRouteDecision? {
+    private fun matchConversionFact(trimmed: String, strings: AppStrings, startNs: Long): IntentRouteDecision? {
         compoundFeetInchesRegex.matchEntire(trimmed)?.let { m ->
             val feet = m.groupValues[1].toDoubleOrNull() ?: return null
             val inches = m.groupValues[2].toDoubleOrNull() ?: return null
@@ -356,7 +361,7 @@ object LocalIntentRouter {
                 category = IntentCategory.CONVERSION_FACT,
                 confidence = 0.97,
                 effectiveQuery = trimmed,
-                displayTitle = "即时换算",
+                displayTitle = strings.routeInstantConversion,
                 displaySubtitle = formatted,
                 engineSource = RouteEngineSource.LOCAL_MICRO_ROUTER,
                 instantFactAnswer = formatted,
@@ -394,7 +399,7 @@ object LocalIntentRouter {
             }
             UnitDimension.CURRENCY -> {
                 val converted = amount * srcSpec.toBaseFactor / dstSpec.toBaseFactor
-                "${formatNumber(amount)} ${srcSpec.canonical} ≈ ${formatNumber(converted)} ${dstSpec.canonical}（离线参考汇率）"
+                "${formatNumber(amount)} ${srcSpec.canonical} ≈ ${formatNumber(converted)} ${dstSpec.canonical} (${strings.convOfflineRateSuffix})"
             }
             else -> {
                 val converted = amount * srcSpec.toBaseFactor / dstSpec.toBaseFactor
@@ -408,7 +413,7 @@ object LocalIntentRouter {
             category = IntentCategory.CONVERSION_FACT,
             confidence = 0.96,
             effectiveQuery = trimmed,
-            displayTitle = if (srcSpec.isReferenceRate) "即时汇率估算" else "即时单位换算",
+            displayTitle = if (srcSpec.isReferenceRate) strings.routeInstantFxEstimate else strings.routeInstantUnitConversion,
             displaySubtitle = answer,
             engineSource = RouteEngineSource.LOCAL_MICRO_ROUTER,
             instantFactAnswer = answer,
@@ -423,6 +428,7 @@ object LocalIntentRouter {
         lower: String,
         profile: ScriptProfile,
         providers: List<SearchProviderEntity>,
+        strings: AppStrings,
         startNs: Long,
     ): IntentRouteDecision? {
         // 2a. Bilibili BV ID anywhere in input or clipboard share text
@@ -434,7 +440,7 @@ object LocalIntentRouter {
                 category = IntentCategory.VIDEO_BILI,
                 confidence = 0.98,
                 effectiveQuery = bvCode,
-                titlePrefix = "在 ${biliProvider.name} 打开视频",
+                titlePrefix = String.format(Locale.ROOT, strings.routeOpenVideoInTemplate, biliProvider.name),
                 startNs = startNs,
             )
         }
@@ -452,7 +458,7 @@ object LocalIntentRouter {
                     category = IntentCategory.WAYBILL,
                     confidence = 0.96,
                     effectiveQuery = waybillCode,
-                    titlePrefix = "用 ${courierProvider.name} 查快递单号",
+                    titlePrefix = String.format(Locale.ROOT, strings.routeTrackWaybillWithTemplate, courierProvider.name),
                     startNs = startNs,
                 )
             }
@@ -477,7 +483,7 @@ object LocalIntentRouter {
                         category = IntentCategory.SHOPPING,
                         confidence = 0.95,
                         effectiveQuery = extractedProduct,
-                        titlePrefix = "去 ${shoppingProvider.name} 搜提取商品",
+                        titlePrefix = String.format(Locale.ROOT, strings.routeSearchProductOnTemplate, shoppingProvider.name),
                         startNs = startNs,
                     )
                 }
@@ -494,7 +500,7 @@ object LocalIntentRouter {
                     category = IntentCategory.VIDEO_BILI,
                     confidence = 0.94,
                     effectiveQuery = targetKw,
-                    titlePrefix = "用 ${biliProvider.name} 搜索",
+                    titlePrefix = String.format(Locale.ROOT, strings.routeSearchOnTemplate, biliProvider.name),
                     startNs = startNs,
                 )
             }
@@ -514,7 +520,7 @@ object LocalIntentRouter {
                             category = IntentCategory.CLIPBOARD_URL,
                             confidence = 0.94,
                             effectiveQuery = cleanUrl,
-                            displayTitle = "直达提取链接",
+                            displayTitle = strings.routeDirectExtractedLink,
                             displaySubtitle = cleanUrl,
                             engineSource = RouteEngineSource.LOCAL_MICRO_ROUTER,
                             latencyMicros = elapsedMicros(startNs),
@@ -568,6 +574,7 @@ object LocalIntentRouter {
         hasTroubleshootingVeto: Boolean,
         hasOpenQuestionVeto: Boolean,
         providers: List<SearchProviderEntity>,
+        strings: AppStrings,
         startNs: Long,
     ): IntentRouteDecision? {
         if (trimmed.length > 42 || trimmed.contains("://")) return null
@@ -582,7 +589,7 @@ object LocalIntentRouter {
                     category = IntentCategory.DICT_JP,
                     confidence = 0.96,
                     effectiveQuery = headword,
-                    titlePrefix = "用 ${jpDict.name} 查日语",
+                    titlePrefix = String.format(Locale.ROOT, strings.routeLookupJpWithTemplate, jpDict.name),
                     startNs = startNs,
                 )
             }
@@ -599,7 +606,7 @@ object LocalIntentRouter {
                         category = IntentCategory.DICT_JP,
                         confidence = 0.94,
                         effectiveQuery = headword,
-                        titlePrefix = "用 ${cnJpDict.name} 查中日词典",
+                        titlePrefix = String.format(Locale.ROOT, strings.routeLookupJpWithTemplate, cnJpDict.name),
                         startNs = startNs,
                     )
                 }
@@ -621,7 +628,7 @@ object LocalIntentRouter {
                     category = IntentCategory.DICT_KR,
                     confidence = 0.96,
                     effectiveQuery = headword,
-                    titlePrefix = "用 ${krDict.name} 查韩语",
+                    titlePrefix = String.format(Locale.ROOT, strings.routeLookupKrWithTemplate, krDict.name),
                     startNs = startNs,
                 )
             }
@@ -637,7 +644,7 @@ object LocalIntentRouter {
                         category = IntentCategory.DICT_KR,
                         confidence = 0.94,
                         effectiveQuery = headword,
-                        titlePrefix = "用 ${cnKrDict.name} 查中韩词典",
+                        titlePrefix = String.format(Locale.ROOT, strings.routeLookupKrWithTemplate, cnKrDict.name),
                         startNs = startNs,
                     )
                 }
@@ -654,7 +661,7 @@ object LocalIntentRouter {
                     category = IntentCategory.DICT_RU,
                     confidence = 0.97,
                     effectiveQuery = headword,
-                    titlePrefix = "用 ${ruDict.name} 查俄语",
+                    titlePrefix = String.format(Locale.ROOT, strings.routeLookupRuWithTemplate, ruDict.name),
                     startNs = startNs,
                 )
             }
@@ -670,7 +677,7 @@ object LocalIntentRouter {
                         category = IntentCategory.DICT_RU,
                         confidence = 0.94,
                         effectiveQuery = headword,
-                        titlePrefix = "用 ${ruDict.name} 查中俄词典",
+                        titlePrefix = String.format(Locale.ROOT, strings.routeLookupRuWithTemplate, ruDict.name),
                         startNs = startNs,
                     )
                 }
@@ -681,14 +688,14 @@ object LocalIntentRouter {
         if (!hasTroubleshootingVeto && !hasOpenQuestionVeto) {
             enMonolingualDictRegex.matchEntire(trimmed)?.let { m ->
                 val word = m.groupValues[1]
-                val enDict = findEnglishMonolingualProvider(providers) ?: findEnglishCnProvider(providers)
+                val enDict = findEnglishMonolingualProvider(providers) ?: findEnglishBilingualProvider(providers)
                 if (enDict != null) {
                     return providerDecision(
                         provider = enDict,
                         category = IntentCategory.DICT_EN,
                         confidence = 0.95,
                         effectiveQuery = word,
-                        titlePrefix = "用 ${enDict.name} 查词典",
+                        titlePrefix = String.format(Locale.ROOT, strings.routeLookupEnWithTemplate, enDict.name),
                         startNs = startNs,
                     )
                 }
@@ -696,14 +703,14 @@ object LocalIntentRouter {
 
             enToCnDictRegex.matchEntire(trimmed)?.let { m ->
                 val word = m.groupValues[1]
-                val enCnDict = findEnglishCnProvider(providers) ?: findEnglishMonolingualProvider(providers)
+                val enCnDict = findEnglishBilingualProvider(providers) ?: findEnglishMonolingualProvider(providers)
                 if (enCnDict != null) {
                     return providerDecision(
                         provider = enCnDict,
                         category = IntentCategory.DICT_EN,
                         confidence = 0.94,
                         effectiveQuery = word,
-                        titlePrefix = "用 ${enCnDict.name} 查词根释义",
+                        titlePrefix = String.format(Locale.ROOT, strings.routeLookupEnWithTemplate, enCnDict.name),
                         startNs = startNs,
                     )
                 }
@@ -712,14 +719,14 @@ object LocalIntentRouter {
             if (bareLowerEnglishWordRegex.matches(trimmed) && lower !in enTechAndBrandStopWords) {
                 val hasLexicalMorphology = enVocabularySuffixes.any { lower.endsWith(it) }
                 if (hasLexicalMorphology) {
-                    val enDict = findEnglishMonolingualProvider(providers) ?: findEnglishCnProvider(providers)
+                    val enDict = findEnglishMonolingualProvider(providers) ?: findEnglishBilingualProvider(providers)
                     if (enDict != null) {
                         return providerDecision(
                             provider = enDict,
                             category = IntentCategory.DICT_EN,
                             confidence = 0.90,
                             effectiveQuery = trimmed,
-                            titlePrefix = "用 ${enDict.name} 查单词",
+                            titlePrefix = String.format(Locale.ROOT, strings.routeLookupEnWithTemplate, enDict.name),
                             startNs = startNs,
                         )
                     }
@@ -738,6 +745,7 @@ object LocalIntentRouter {
         installedApps: List<InstalledAppEntry>,
         usageStats: Map<String, AppUsageStat>,
         nowEpochMs: Long,
+        strings: AppStrings,
         startNs: Long,
     ): IntentRouteDecision? {
         if (installedApps.isEmpty() || trimmed.length > 16) return null
@@ -746,7 +754,7 @@ object LocalIntentRouter {
         // 4a. Exact label match against installed apps (excluding generic search engine labels when bare)
         val exactApp = installedApps.firstOrNull { it.labelLower == lower }
         if (exactApp != null) {
-            return appDecision(exactApp, baseConfidence = 0.95, usageStats, nowEpochMs, startNs)
+            return appDecision(exactApp, baseConfidence = 0.95, usageStats, nowEpochMs, strings, startNs)
         }
 
         // 4b. Unwrap action/frozen phrasing (e.g. "冻结的冰盒应用" -> "冰盒", "解冻携程旅行" -> "携程旅行")
@@ -765,7 +773,7 @@ object LocalIntentRouter {
             for ((pkg, aliases) in packageAliases) {
                 val app = appByPkg[pkg] ?: continue
                 if (aliases.any { alias -> alias == term }) {
-                    return appDecision(app, baseConfidence = 0.93, usageStats, nowEpochMs, startNs)
+                    return appDecision(app, baseConfidence = 0.93, usageStats, nowEpochMs, strings, startNs)
                 }
             }
         }
@@ -777,7 +785,7 @@ object LocalIntentRouter {
                     (unwrapped.length >= 2 && (it.labelLower.startsWith(unwrapped) || unwrapped.startsWith(it.labelLower)))
             }
             if (matchedUnwrapped != null) {
-                return appDecision(matchedUnwrapped, baseConfidence = 0.92, usageStats, nowEpochMs, startNs)
+                return appDecision(matchedUnwrapped, baseConfidence = 0.92, usageStats, nowEpochMs, strings, startNs)
             }
         }
 
@@ -789,15 +797,16 @@ object LocalIntentRouter {
         baseConfidence: Double,
         usageStats: Map<String, AppUsageStat>,
         nowEpochMs: Long,
+        strings: AppStrings,
         startNs: Long,
     ): IntentRouteDecision {
         val frecencyPts = AppIndexEngine.computeFrecencyBonus(usageStats[app.packageName], nowEpochMs)
         val bonus = (frecencyPts / 190.0) * 0.04
         val finalConf = (baseConfidence + bonus).coerceAtMost(0.99)
         val title = if (app.isFrozen) {
-            "解冻并启动 ${app.label}"
+            String.format(Locale.ROOT, strings.routeUnfreezeAndLaunchTemplate, app.label)
         } else {
-            "启动 ${app.label}"
+            String.format(Locale.ROOT, strings.routeLaunchAppTemplate, app.label)
         }
         return IntentRouteDecision(
             targetId = "app:${app.packageName}",
@@ -806,7 +815,7 @@ object LocalIntentRouter {
             confidence = finalConf,
             effectiveQuery = app.label,
             displayTitle = title,
-            displaySubtitle = app.packageName + if (app.isFrozen) " · 已冻结" else "",
+            displaySubtitle = app.packageName + if (app.isFrozen) " · ${strings.appFrozenShort}" else "",
             engineSource = RouteEngineSource.LOCAL_MICRO_ROUTER,
             app = app,
             latencyMicros = elapsedMicros(startNs),
@@ -819,6 +828,7 @@ object LocalIntentRouter {
         trimmed: String,
         lower: String,
         providers: List<SearchProviderEntity>,
+        strings: AppStrings,
         startNs: Long,
     ): IntentRouteDecision? {
         val biliProvider = findBilibiliProvider(providers) ?: return null
@@ -841,7 +851,7 @@ object LocalIntentRouter {
             category = IntentCategory.VIDEO_BILI,
             confidence = score,
             effectiveQuery = trimmed,
-            titlePrefix = "用 ${biliProvider.name} 搜索视频",
+            titlePrefix = String.format(Locale.ROOT, strings.routeSearchOnTemplate, biliProvider.name),
             startNs = startNs,
         )
     }
@@ -850,6 +860,7 @@ object LocalIntentRouter {
         trimmed: String,
         lower: String,
         providers: List<SearchProviderEntity>,
+        strings: AppStrings,
         startNs: Long,
     ): IntentRouteDecision? {
         val shoppingProvider = findShoppingProvider(providers) ?: return null
@@ -867,7 +878,7 @@ object LocalIntentRouter {
             category = IntentCategory.SHOPPING,
             confidence = score,
             effectiveQuery = trimmed,
-            titlePrefix = "用 ${shoppingProvider.name} 搜商品",
+            titlePrefix = String.format(Locale.ROOT, strings.routeSearchProductOnTemplate, shoppingProvider.name),
             startNs = startNs,
         )
     }
@@ -933,7 +944,10 @@ object LocalIntentRouter {
     private fun findKoreanMonolingualProvider(providers: List<SearchProviderEntity>): SearchProviderEntity? {
         return providers.firstOrNull {
             it.url.contains("ko.dict.naver.com", ignoreCase = true) ||
+                it.url.contains("dict.naver.com/search.dict", ignoreCase = true) ||
                 it.name.contains("Naver 韩语") ||
+                it.name.contains("Naver 韓語") ||
+                it.name.contains("어학사전") ||
                 hasTagToken(it, "ㄱ")
         }
     }
@@ -958,7 +972,7 @@ object LocalIntentRouter {
         }
     }
 
-    private fun findEnglishCnProvider(providers: List<SearchProviderEntity>): SearchProviderEntity? {
+    private fun findEnglishBilingualProvider(providers: List<SearchProviderEntity>): SearchProviderEntity? {
         return providers.firstOrNull {
             it.url.contains("iciba.com", ignoreCase = true) ||
                 it.name.contains("词霸") ||
@@ -966,6 +980,12 @@ object LocalIntentRouter {
         } ?: providers.firstOrNull {
             it.url.contains("english-chinese", ignoreCase = true) ||
                 it.name.contains("Cambridge", ignoreCase = true)
+        } ?: providers.firstOrNull {
+            it.url.contains("ejje.weblio.jp", ignoreCase = true) ||
+                it.name.contains("英和")
+        } ?: providers.firstOrNull {
+            it.url.contains("dict.naver.com/search.dict", ignoreCase = true) ||
+                it.name.contains("어학사전")
         }
     }
 

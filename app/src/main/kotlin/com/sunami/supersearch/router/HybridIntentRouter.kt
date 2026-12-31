@@ -15,10 +15,11 @@ import com.sunami.supersearch.util.MathEvaluator
  *    Exact `{tag} {query}`, `{keyword}-{filter}` inline switches, direct URLs/DeepLinks,
  *    math expressions, and high-confidence local app matches settle immediately on the main
  *    suggestion list without duplicating into a smart-route recommendation.
- * 2. **Zero Layout Shift (`CLS = 0.0`)**:
+ * 2. **Zero Async Layout Shift (`CLS = 0.0`)**:
  *    Exposes [SmartRouteUiState] rendered in a constant-height (`40 dp`) smart-route strip
- *    decoupled from `LazyColumn` items so switching between quick-provider pills and a
- *    [LocalIntentRouter] direct route causes `0.0 px` vertical displacement.
+ *    decoupled from `LazyColumn` items. Because [LocalIntentRouter] settles synchronously in `< 1 ms`
+ *    with zero async cloud delay, non-matching or tagged queries stay [SmartRouteUiState.Hidden] while
+ *    high-confidence untagged matches render [SmartRouteUiState.ActiveRoute] immediately on frame 0.
  */
 class HybridIntentRouter(
     private val localFastSettleThreshold: Double = 0.85,
@@ -70,7 +71,7 @@ class HybridIntentRouter(
 
         val trimmed = ctx.rawQuery.trim()
 
-        // 1. Inline engine switcher `{keyword}-{filter}` / `{keyword}—{filter}`
+        // 1. Inline engine switcher `{keyword}-{filter}`
         if (hasInlineEngineSplit(trimmed, ctx.providers)) {
             return FastPathEvaluation.Bypassed(BypassReason.INLINE_PROVIDER_SWITCH, elapsedMicros = microsSince(t0))
         }
@@ -126,11 +127,11 @@ class HybridIntentRouter(
             return false
         }
         val splitPair: Pair<String, String>? = run {
-            val emIdx = trimmed.indexOf('—')
+            val emIdx = trimmed.indexOf('\u2014')
             if (emIdx > 0) {
                 val kw = trimmed.substring(0, emIdx).trim()
-                val rest = trimmed.substring(emIdx).trimStart('—', '-').trim()
-                if (kw.isNotEmpty() && !rest.contains('—')) return@run kw to rest
+                val rest = trimmed.substring(emIdx).trimStart('\u2014', '-').trim()
+                if (kw.isNotEmpty() && !rest.contains('\u2014')) return@run kw to rest
             }
             val hyIdx = trimmed.lastIndexOf('-')
             if (hyIdx > 0) {
@@ -174,13 +175,12 @@ class HybridIntentRouter(
 /**
  * UI state for the dedicated non-preemptive `40 dp` Smart-Route Strip above `LazyColumn`.
  *
- * Keeping the slot height fixed at [HybridIntentRouter.SMART_ROUTE_SLOT_HEIGHT_DP] across
- * [QuickSwitchIdle] and [ActiveRoute] guarantees `0.0 px` vertical displacement (`CLS = 0.0`)
- * of `LazyColumn` suggestion rows.
+ * Rendered exclusively for [ActiveRoute] when [LocalIntentRouter] matches a high-confidence
+ * untagged vertical intent; remains [Hidden] when idle, tagged (`{tag} {keyword}`), or unmatched,
+ * avoiding redundant static engine-chip rows below the search bar.
  */
 sealed interface SmartRouteUiState {
     data object Hidden : SmartRouteUiState
-    data object QuickSwitchIdle : SmartRouteUiState
     data class ActiveRoute(val decision: IntentRouteDecision) : SmartRouteUiState
 }
 
@@ -202,7 +202,6 @@ object SmartRouteSlotMetrics {
                 slotHeightDp = 0,
                 suggestionListTopOffsetDp = searchBarHeightDp + verticalGapDp,
             )
-            SmartRouteUiState.QuickSwitchIdle,
             is SmartRouteUiState.ActiveRoute -> LayoutSnapshot(
                 slotVisible = true,
                 slotHeightDp = HybridIntentRouter.SMART_ROUTE_SLOT_HEIGHT_DP,

@@ -12,8 +12,8 @@ android {
     applicationId = "com.sunami.supersearch"
     minSdk = 28
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.3.0"
+    versionCode = 5
+    versionName = "1.4.0"
   }
 
   flavorDimensions += "mlkit"
@@ -84,9 +84,20 @@ android {
     shaders = false
   }
 
+  androidResources {
+    localeFilters += listOf("zh", "zh-rCN", "zh-rHK", "zh-rTW", "en", "ja", "ko", "ru")
+  }
+
   packaging {
+    dex {
+      useLegacyPackaging = true
+    }
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
+      excludes += "/META-INF/**/LICENSE*"
+      excludes += "/META-INF/*.version"
+      excludes += "/kotlin/**"
+      excludes += "/DebugProbesKt.bin"
       excludes += "/pinyindb/pinyin_gwoyeu_mapping.xml"
       excludes += "/pinyindb/pinyin_mapping.xml"
     }

@@ -142,6 +142,8 @@ data class AppPreferences(
     val widgetHorizontalMarginDp: Int = 4,
     val dynamicColor: Boolean = true,
     val darkThemeMode: Int = 0, // 0 = System, 1 = Light, 2 = Dark
+    val dismissedPlayableRecipes: Boolean = false,
+    val appLanguageTag: String = "", // "" = Follow System, "zh-CN", "zh-TW", "en", "ja", "ko"
 ) {
     companion object {
         const val START_ACTION_SEARCH_BOX = "search_box"

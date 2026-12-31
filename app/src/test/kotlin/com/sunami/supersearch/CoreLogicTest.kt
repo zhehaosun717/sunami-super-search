@@ -9,11 +9,18 @@ import com.sunami.supersearch.model.HistoryItem
 import com.sunami.supersearch.model.PinItem
 import com.sunami.supersearch.model.PinKind
 import com.sunami.supersearch.model.SearchProviderEntity
+import com.sunami.supersearch.ui.search.SearchActivity
+import com.sunami.supersearch.ui.search.WakeIntentPolicy
+import com.sunami.supersearch.ui.search.WakeQueryResolution
 import com.sunami.supersearch.ui.theme.AppIcons
+import com.sunami.supersearch.widget.BaseSearchWidgetProvider
 import com.sunami.supersearch.util.LauncherHelper
 import com.sunami.supersearch.util.MathEvaluator
+import com.sunami.supersearch.util.OnlineSuggestClient
 import com.sunami.supersearch.util.PinyinHelper
 import com.sunami.supersearch.util.WordSegmenter
+import java.nio.charset.Charset
+import java.nio.charset.StandardCharsets
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -189,5 +196,64 @@ class CoreLogicTest {
         assertEquals("https://www.perplexity.ai/search?q=%s", perplexity?.url)
         // Confirm default .sp presets stay clean
         assertFalse(PresetProviders.MERGED_USER_DEFAULTS.any { it.name == "Perplexity AI" })
+    }
+
+    @Test
+    fun widgetCustomProviderAccentAndEngineSwitchIntentContracts() {
+        val bili = SearchProviderEntity(id = 7L, name = "哔哩哔哩", tags = "bl", url = "bilibili://search?keyword=%s")
+        val taobao = SearchProviderEntity(id = 8L, name = "淘宝", tags = "tb", url = "taobao://s.m.taobao.com/h5?q=%s")
+        val zhihu = SearchProviderEntity(id = 9L, name = "知乎", tags = "zh", url = "https://www.zhihu.com/search?q=%s")
+        val biliColor = BaseSearchWidgetProvider.resolveWidgetProviderAccentArgb(bili, isDarkSurface = true)
+        val taobaoColor = BaseSearchWidgetProvider.resolveWidgetProviderAccentArgb(taobao, isDarkSurface = true)
+        val zhihuColor = BaseSearchWidgetProvider.resolveWidgetProviderAccentArgb(zhihu, isDarkSurface = true)
+        assertTrue(biliColor != taobaoColor && taobaoColor != zhihuColor)
+
+        assertEquals(
+            WakeQueryResolution.Keep,
+            WakeIntentPolicy.resolve(
+                action = SearchActivity.ACTION_WIDGET_ENGINE_SWITCH,
+                extractedQuery = null,
+                behavior = ExternalWakeQueryBehavior.KEEP,
+            )
+        )
+
+        // When both Hail & IceBox are installed and IceBox has an active work_mode != 0, AUTO selects IceBox first!
+        assertEquals(
+            listOf(FreezerMode.ICEBOX, FreezerMode.HAIL),
+            LauncherHelper.chooseAutoFreezerOrder(
+                iceboxUsable = true,
+                hailUsable = true,
+                iceboxWorkMode = 4,
+                iceboxIsDeviceOwner = false,
+                hailIsDeviceOwner = false,
+                iceboxLaunchCount = 0,
+                hailLaunchCount = 0,
+            )
+        )
+        // When IceBox is installed but unconfigured (work_mode == 0) and Hail is Device Owner / used more, AUTO selects Hail first!
+        assertEquals(
+            listOf(FreezerMode.HAIL, FreezerMode.ICEBOX),
+            LauncherHelper.chooseAutoFreezerOrder(
+                iceboxUsable = true,
+                hailUsable = true,
+                iceboxWorkMode = 0,
+                iceboxIsDeviceOwner = false,
+                hailIsDeviceOwner = true,
+                iceboxLaunchCount = 0,
+                hailLaunchCount = 5,
+            )
+        )
+    }
+
+    @Test
+    fun onlineSuggestDecodeHandlesUtf8AndGb18030Cleanly() {
+        val sample = "[\"350f\",[\"350f是什么\",\"350f等于多少摄氏度\"]]"
+        val utf8Bytes = sample.toByteArray(StandardCharsets.UTF_8)
+        val gbkBytes = sample.toByteArray(Charset.forName("GB18030"))
+
+        assertEquals(sample, OnlineSuggestClient.decodeResponseBytes(utf8Bytes, "application/json; charset=utf-8"))
+        assertEquals(sample, OnlineSuggestClient.decodeResponseBytes(utf8Bytes, "text/javascript; charset=gbk"))
+        assertEquals(sample, OnlineSuggestClient.decodeResponseBytes(gbkBytes, "text/javascript; charset=gbk"))
+        assertEquals(sample, OnlineSuggestClient.decodeResponseBytes(gbkBytes, null))
     }
 }
